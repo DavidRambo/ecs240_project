@@ -1,3 +1,4 @@
+# Notes from DR (11/2/26)
 # Ideas for Data Types and Operations
 
 These are organized by feature/requirement as laid out in Joseph's "CVNotes" file.
@@ -31,7 +32,7 @@ Is this what was meant by "tags" when we first discussed the idea?
 
 # Minimum, Target, Reach
 
-These are the three predefined goals for project completion we need to define in the proposal.
+These are the three predefined goals for project completion we need to define in the proposal.myt
 
 - Minimum: only parses data, creating the many bidirection relations between them.
 - Target: also handles transformations.
@@ -40,3 +41,26 @@ These are the three predefined goals for project completion we need to define in
 Maybe the Target and Reach features need to be switched?
 I (DR) don't know the typical order in which these things occur.
 I'm guessing that the transformations on the data occur after parsing but before storing them.
+
+# NOTES FROM JL (11/3/26)
+## Regarding bidirectionality of relationships
+ - this is motivated by an idea I had of using sparse attention masks for long-term sequential images to find long-term relationships
+ - some examples: 
+     - Say I have an ML model which computes an embedding (some vector which conceptually represents the image content). Being able to reverse that and efficiently search for embedding from other images with a certain level of similarity allows me to find similar relationships in past data. This is a bidirectional many to many, we find embedding(s) from an image, and images from an embedding.
+     - Say I have an image I want to compress using a lossless PNG algorithm for longer-term storage. If I then want to decompress it to have an explicit representation, it may be important to have some idea of how much space the decompressed image will take up and how much time it will take to decompress.
+ - I also think while this concept exists in other database languages, any kind of customization (like for embedding for example) requires explicit representation. Doing it for images, or ML data more generally may be both novel and useful. As another more general example, if you have some idea of how big your decompressed data and inference-only model will be in memory, you can use this to dynamically select a batch size while running inference
+
+## Processing data
+ - Could pass in 1 or two generic functions to handle data transformation
+ - Could fall back on numpy operations
+ - Could fall back on openCV operations
+ - Could implement some custom operations, and leave the transformation part as more of a  proof-of-concept
+
+
+## Compression and Storage
+ - I'm not tied to one idea here. At a baseline, we could just offer explicit compression/decompression of data and data streams. As above, we also have the option of going the custom route if there's time
+
+## Minimum, Target, Reach
+ - Minimum - Offers basic graph structure for organizing relationships between various data structures - Keeps data as generic, or basic json-esque formatting
+ - Target - Handles user-defined transformations
+ - Reach - Offers custom domain-oriented transformations. Provides dynamic handling of data during training-time, test, and inference-time
