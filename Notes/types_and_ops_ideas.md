@@ -28,3 +28,15 @@ For the processing operations, we could do:
 
 The example of reusing images for specific events implies a labeling/categorizing system.
 Is this what was meant by "tags" when we first discussed the idea?
+
+# Minimum, Target, Reach
+
+These are the three predefined goals for project completion we need to define in the proposal.
+
+- Minimum: only parses data, creating the many bidirection relations between them.
+- Target: also handles transformations.
+- Reach: storage, compression, transfer between devices.
+
+Maybe the Target and Reach features need to be switched?
+I (DR) don't know the typical order in which these things occur.
+I'm guessing that the transformations on the data occur after parsing but before storing them.
