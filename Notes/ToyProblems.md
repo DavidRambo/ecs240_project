@@ -20,7 +20,7 @@
  - Data Relationships:
     - Images[Camera ID, Whitebalance, Focal Length, Aperature, ISO, Acquisition time, Image Embedding]
     - Camera[Camera ID, Vehicle ID, Resolution, Vehicle-to-camera reference frame transformation]
-    - GPS[Vehicle ID, Lat/Lon, Acquisition time, Altitude, Acquisition time, Certainty/Error margin]
+    - GPS[Vehicle ID, Lat/Lon, Acquisition time, Altitude, Certainty/Error margin]
     - IMU[Vehicle ID, Translational Acceleration, Rotational Acceleration, Acquisition time, Certainty/Error margin, Heading]
     - Vehicle[Vehicle ID, Vehicle Position, Vehicle Direction, Make/Model]
     - Splat[Camera ID, Voxel Location, Opacity, Color, Rotation, Position, Object Embedding]
@@ -117,6 +117,7 @@ Class Data {
  - TODO
 ### c. Pseudocode:
  - TODO
+
 ## 3. Multimodal Machine Learning Training
 ### a. Description of task
  - A subset of multimodal models are trained on not only text-text, and text-image pairs, but also on other data modalities, like image-imu, image-sound, etc. A problem in training this data sparsity. Scraping a few million text-image pairs is easy, scraping even a thousand imu-sound pairs is hard. Having a shared storage-format for all of these types would make it easier to train these models.

@@ -1,0 +1,61 @@
+%% copy-paste into mermaid.ai/live/edit
+
+erDiagram
+    VEHICLE ||--o{ CAMERA : "carries"
+    VEHICLE ||--o{ GPS : "emits"
+    VEHICLE ||--o{ IMU : "emits"
+    CAMERA ||--o{ IMAGE : "captures"
+    CAMERA ||--o{ SPLAT : "produces"
+
+    VEHICLE {
+        string vehicle_id PK
+        point vehicle_position
+        vector vehicle_direction
+        string make_model
+    }
+
+    CAMERA {
+        string camera_id PK
+        string vehicle_id FK
+        string resolution
+        matrix vehicle_to_camera_transform
+    }
+
+    IMAGE {
+        string camera_id PK, FK
+        datetime acquisition_time PK
+        string white_balance
+        float focal_length
+        float aperture
+        int iso
+        vector image_embedding
+    }
+
+    GPS {
+        string vehicle_id PK, FK
+        datetime acquisition_time PK
+        float latitude
+        float longitude
+        float altitude
+        float error_margin
+    }
+
+    IMU {
+        string vehicle_id PK, FK
+        datetime acquisition_time PK
+        vector translational_acceleration
+        vector rotational_acceleration
+        float heading
+        float error_margin
+    }
+
+    SPLAT {
+        int splat_id, PK
+        string camera_id FK
+        string voxel_location PK
+        float opacity
+        vector color
+        quaternion rotation
+        vector position
+        vector object_embedding
+    }
