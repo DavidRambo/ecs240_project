@@ -34,4 +34,5 @@ pub enum TokenType {
 pub struct Token<'src> {
     token: TokenType,
     literal: &'src str,
+    // Include byte position? char index (using CharIndices)? line?
 }
