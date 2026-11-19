@@ -2,15 +2,20 @@
 
 // Types of minimally valid syntactic units.
 pub enum TokenType {
-    LeftParen,    // (
-    RightParen,   // )
-    LeftBracket,  // [
-    RightBracket, // ]
-    LeftBrace,    // {
-    RightBrace,   // }
+    LParen,    // (
+    RParen,    // )
+    LBracket,  // [
+    RBracket,  // ]
+    LBrace,    // {
+    RBrace,    // }
+    Semicolon, // ;
+    Plus,      // +
+    Minus,     // -
+    Star,      // *
+    Slash,     // /
 
-    LessThan,         // <
-    GreaterThan,      // >
+    LAng,             // <
+    RAng,             // >
     LessThanEqual,    // <=
     GreaterThanEqual, // >=
     Equal,            // =
@@ -24,6 +29,9 @@ pub enum TokenType {
     Boolean,
 
     // Keywords
+    If,
+    Else,
+    Fn,
     Search,
     Insert,
     Create,
