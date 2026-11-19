@@ -1,7 +1,7 @@
 //! LQL's Syntax
 
-// Minimally valid syntactic units.
-pub enum Token {
+// Types of minimally valid syntactic units.
+pub enum TokenType {
     LeftParen,    // (
     RightParen,   // )
     LeftBracket,  // [
@@ -28,4 +28,10 @@ pub enum Token {
     Insert,
     Create,
     Index,
+}
+
+// How the interpreter represents the minimal syntactic unit from source code.
+pub struct Token<'src> {
+    token: TokenType,
+    literal: &'src str,
 }
