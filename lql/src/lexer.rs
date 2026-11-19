@@ -7,6 +7,7 @@ use super::syntax::Token;
 pub struct Lexer<'src> {
     input: &'src str,
     iter: Peekable<CharIndices<'src>>, // Idea from https://eli.thegreenplace.net/2022/rewriting-the-lexer-benchmark-in-rust/
+                                       // NOTE: It may be more performant to clone the iterator instead of using Peekable.
 }
 
 impl<'src> Lexer<'src> {
