@@ -36,6 +36,8 @@ pub enum TokenType {
     Insert,
     Create,
     Index,
+
+    EOF, // End Of source File.
 }
 
 // How the interpreter represents the minimal syntactic unit from source code.
