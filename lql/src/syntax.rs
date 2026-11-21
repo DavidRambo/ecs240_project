@@ -1,13 +1,15 @@
+#![allow(unused)]
 //! LQL's Syntax
 
 // Types of minimally valid syntactic units.
-pub enum TokenType {
+pub enum TokenType<'src> {
     LParen,    // (
     RParen,    // )
     LBracket,  // [
     RBracket,  // ]
     LBrace,    // {
     RBrace,    // }
+    Comma,     // ,
     Semicolon, // ;
     Plus,      // +
     Minus,     // -
@@ -23,10 +25,14 @@ pub enum TokenType {
     EqualEqual,       // ==
 
     // Data Types
-    String,
+    String(&'src str),
     Integer,
     Float,
     Boolean,
+
+    // Literals
+    Variable(&'src str), // Identifier?
+    // Comment?
 
     // Keywords
     If,
@@ -42,7 +48,7 @@ pub enum TokenType {
 
 // How the interpreter represents the minimal syntactic unit from source code.
 pub struct Token<'src> {
-    token: TokenType,
+    token: TokenType<'src>,
     literal: &'src str,
     // Include byte position? char index (using CharIndices)? line?
 }
