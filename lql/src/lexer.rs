@@ -1,4 +1,8 @@
 #![allow(unused)]
+// Code here inspired by:
+// - Eli Bendersky: https://github.com/eliben/code-for-blog/blob/main/2022/rust-tablegen-lexer/src/slice.rs#L156
+// - Jon Gjengset's https://www.youtube.com/watch?v=mNOLaw-_Buc
+// - Bob Nystrom's https://craftinginterpreters.com/scanning.html
 use std::{iter::Peekable, str::CharIndices};
 
 use crate::syntax::TokenType;
