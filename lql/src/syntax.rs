@@ -16,6 +16,7 @@ pub enum TokenType<'src> {
     Minus,     // -
     Star,      // *
     Slash,     // /
+    Period,    // .
 
     LAng,             // <
     RAng,             // >
@@ -51,7 +52,5 @@ pub enum TokenType<'src> {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Token<'src> {
     pub token: TokenType<'src>,
-    pub literal: &'src str,
-    // Include byte position? char index (using CharIndices)? line?
     pub offset: usize,
 }

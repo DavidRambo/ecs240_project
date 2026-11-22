@@ -8,6 +8,7 @@ use std::{iter::Peekable, str::CharIndices};
 use super::syntax::{Token, TokenType};
 
 // Tokenizer.
+//
 pub struct Lexer<'src> {
     input: &'src str,
     iter: Peekable<CharIndices<'src>>, // Idea from https://eli.thegreenplace.net/2022/rewriting-the-lexer-benchmark-in-rust/
@@ -34,9 +35,49 @@ impl<'src> Lexer<'src> {
 
     pub fn next_token(&mut self) -> Token<'src> {
         self.skip_whitespace();
-        // TODO: check for EOF
 
-        todo!()
+        if self.offset >= self.input.len() {
+            return Token {
+                token: TokenType::EOF,
+                offset: self.offset,
+            };
+        }
+
+        let token_type = match self.curr_char {
+            // Single-character tokens
+            '(' => TokenType::LParen,
+            ')' => TokenType::RParen,
+            '[' => TokenType::LBracket,
+            ']' => TokenType::RBracket,
+            '{' => TokenType::LBrace,
+            '}' => TokenType::RBrace,
+            ',' => TokenType::Comma,
+            ';' => TokenType::Semicolon,
+            '+' => TokenType::Plus,
+            '-' => TokenType::Minus,
+            '*' => TokenType::Star,
+            '/' => TokenType::Slash,
+            '.' => TokenType::Period,
+
+            // Single-or-more-character tokens
+            '=' => {
+                todo!("Scan next character for another =")
+            }
+
+            // Multi-character tokens
+
+            // TODO: Needs to be an error.
+            _ => todo!("Catch all character match."),
+        };
+
+        let new_token = Token {
+            token: token_type,
+            offset: self.offset,
+        };
+
+        self.scan_source(); // Load Lexer with the next character.
+
+        new_token
     }
 
     // Scan passed whitespace.
@@ -50,6 +91,11 @@ impl<'src> Lexer<'src> {
         {
             self.scan_source();
         }
+    }
+
+    // Checks the next character for an equal sign.
+    fn scan_for_equal(&mut self) -> bool {
+        todo!()
     }
 
     // Returns a Vec of all the tokens in the input source file.
@@ -82,9 +128,7 @@ impl<'src> Iterator for Lexer<'src> {
     }
 }
 
-// TODO: helper functions to:
-// - look ahead for lexing multi-char tokens
-
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -104,5 +148,69 @@ mod tests {
         lex.skip_whitespace();
         assert_eq!('h', lex.curr_char);
         assert_eq!(1, lex.offset);
+    }
+
+    #[test]
+    pub fn test_single_chars() {
+        let input = "{([])}-+*/,; .";
+        let mut lex = Lexer::new(&input);
+        let actual = lex.tokenize();
+
+        let expected = vec![
+            Token {
+                token: TokenType::LBrace,
+                offset: 0,
+            },
+            Token {
+                token: TokenType::LParen,
+                offset: 1,
+            },
+            Token {
+                token: TokenType::LBracket,
+                offset: 2,
+            },
+            Token {
+                token: TokenType::RBracket,
+                offset: 3,
+            },
+            Token {
+                token: TokenType::RParen,
+                offset: 4,
+            },
+            Token {
+                token: TokenType::RBrace,
+                offset: 5,
+            },
+            Token {
+                token: TokenType::Minus,
+                offset: 6,
+            },
+            Token {
+                token: TokenType::Plus,
+                offset: 7,
+            },
+            Token {
+                token: TokenType::Star,
+                offset: 8,
+            },
+            Token {
+                token: TokenType::Slash,
+                offset: 9,
+            },
+            Token {
+                token: TokenType::Comma,
+                offset: 10,
+            },
+            Token {
+                token: TokenType::Semicolon,
+                offset: 11,
+            },
+            Token {
+                token: TokenType::Period,
+                offset: 13,
+            },
+        ];
+
+        assert_eq!(expected, actual);
     }
 }
