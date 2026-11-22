@@ -5,9 +5,7 @@
 // - Bob Nystrom's https://craftinginterpreters.com/scanning.html
 use std::{iter::Peekable, str::CharIndices};
 
-use crate::syntax::TokenType;
-
-use super::syntax::Token;
+use super::syntax::{Token, TokenType};
 
 // Tokenizer.
 // TODO: Do we need to track any state for the iterator, like index or
