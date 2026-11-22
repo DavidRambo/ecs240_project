@@ -4,6 +4,8 @@ use std::{iter::Peekable, str::CharIndices};
 use super::syntax::Token;
 
 // Tokenizer.
+// TODO: Do we need to track any state for the iterator, like index or
+// previous char?
 pub struct Lexer<'src> {
     input: &'src str,
     iter: Peekable<CharIndices<'src>>, // Idea from https://eli.thegreenplace.net/2022/rewriting-the-lexer-benchmark-in-rust/
@@ -35,3 +37,7 @@ impl<'src> Iterator for Lexer<'src> {
         todo!()
     }
 }
+
+// TODO: helper functions to:
+// - skip various kinds of whitespace
+// - look ahead for lexing multi-char tokens
