@@ -192,7 +192,7 @@ mod tests {
 
     #[test]
     pub fn test_equals_chars() {
-        let input = "= == <= !=";
+        let input = "= == <= != !";
         let mut lex = Lexer::new(&input);
         let actual = lex.tokenize();
 
@@ -218,6 +218,14 @@ mod tests {
                 offset: 8
             },
             actual[3]
+        );
+
+        assert_eq!(
+            Token {
+                token: TokenType::Bang,
+                offset: 11
+            },
+            actual[4]
         );
     }
 }
