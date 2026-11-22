@@ -43,6 +43,9 @@ impl<'src> Lexer<'src> {
             };
         }
 
+        // Save the offset in case the token it multi-char.
+        let start_byte = self.offset;
+
         let token_type = match self.curr_char {
             // Single-character tokens
             '(' => TokenType::LParen,
@@ -60,9 +63,10 @@ impl<'src> Lexer<'src> {
             '.' => TokenType::Period,
 
             // Single-or-more-character tokens
-            '=' => {
-                todo!("Scan next character for another =")
-            }
+            '=' => self.scan_for_equal(TokenType::Equal, TokenType::EqualEqual),
+            '<' => self.scan_for_equal(TokenType::LAng, TokenType::LessThanEqual),
+            '>' => self.scan_for_equal(TokenType::RAng, TokenType::GreaterThanEqual),
+            '!' => self.scan_for_equal(TokenType::Bang, TokenType::NotEqual),
 
             // Multi-character tokens
 
@@ -72,10 +76,8 @@ impl<'src> Lexer<'src> {
 
         let new_token = Token {
             token: token_type,
-            offset: self.offset,
+            offset: start_byte,
         };
-
-        self.scan_source(); // Load Lexer with the next character.
 
         new_token
     }
@@ -94,8 +96,17 @@ impl<'src> Lexer<'src> {
     }
 
     // Checks the next character for an equal sign.
-    fn scan_for_equal(&mut self) -> bool {
-        todo!()
+    fn scan_for_equal<'a>(
+        &mut self,
+        curr_token_type: TokenType<'a>,
+        if_yes: TokenType<'a>,
+    ) -> TokenType<'a> {
+        if let Some((_, '=')) = self.iter.peek() {
+            self.scan_source(); // Consume second character.
+            if_yes
+        } else {
+            curr_token_type
+        }
     }
 
     // Returns a Vec of all the tokens in the input source file.
@@ -120,6 +131,9 @@ impl<'src> Iterator for Lexer<'src> {
 
     fn next(&mut self) -> Option<Self::Item> {
         let token = self.next_token();
+
+        self.scan_source(); // Load Lexer with next character.
+
         if token.token == TokenType::EOF {
             None
         } else {
@@ -174,5 +188,36 @@ mod tests {
         ];
 
         assert_eq!(expected, actual);
+    }
+
+    #[test]
+    pub fn test_equals_chars() {
+        let input = "= == <= !=";
+        let mut lex = Lexer::new(&input);
+        let actual = lex.tokenize();
+
+        assert_eq!(
+            Token {
+                token: TokenType::Equal,
+                offset: 0
+            },
+            actual[0]
+        );
+
+        assert_eq!(
+            Token {
+                token: TokenType::LessThanEqual,
+                offset: 5
+            },
+            actual[2]
+        );
+
+        assert_eq!(
+            Token {
+                token: TokenType::NotEqual,
+                offset: 8
+            },
+            actual[3]
+        );
     }
 }

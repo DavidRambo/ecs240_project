@@ -25,6 +25,7 @@ pub enum TokenType<'src> {
     Equal,            // =
     NotEqual,         // !=
     EqualEqual,       // ==
+    Bang,             // !
 
     // Data Types
     String(&'src str),
