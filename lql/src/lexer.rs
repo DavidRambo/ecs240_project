@@ -1,6 +1,8 @@
 #![allow(unused)]
 use std::{iter::Peekable, str::CharIndices};
 
+use crate::syntax::TokenType;
+
 use super::syntax::Token;
 
 // Tokenizer.
@@ -34,7 +36,14 @@ impl<'src> Iterator for Lexer<'src> {
     type Item = Token<'src>;
 
     fn next(&mut self) -> Option<Self::Item> {
-        todo!()
+        todo!();
+
+        let token = self.next_token();
+        if token.token == TokenType::EOF {
+            None
+        } else {
+            Some(token)
+        }
     }
 }
 

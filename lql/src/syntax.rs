@@ -2,6 +2,7 @@
 //! LQL's Syntax
 
 // Types of minimally valid syntactic units.
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum TokenType<'src> {
     LParen,    // (
     RParen,    // )
@@ -47,8 +48,9 @@ pub enum TokenType<'src> {
 }
 
 // How the interpreter represents the minimal syntactic unit from source code.
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Token<'src> {
-    token: TokenType<'src>,
-    literal: &'src str,
+    pub token: TokenType<'src>,
+    pub literal: &'src str,
     // Include byte position? char index (using CharIndices)? line?
 }
