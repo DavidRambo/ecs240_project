@@ -53,4 +53,5 @@ pub struct Token<'src> {
     pub token: TokenType<'src>,
     pub literal: &'src str,
     // Include byte position? char index (using CharIndices)? line?
+    pub offset: usize,
 }
