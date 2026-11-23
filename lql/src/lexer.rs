@@ -24,7 +24,7 @@ pub struct Lexer<'src> {
 impl<'src> Lexer<'src> {
     pub fn new(input: &'src str) -> Self {
         let mut new_lex = Self {
-            input: input,
+            input,
             iter: input.char_indices().peekable(),
             curr_char: 0 as char,
             offset: 0,
@@ -71,8 +71,8 @@ impl<'src> Lexer<'src> {
             '!' => self.scan_for_equal(TokenType::Bang, TokenType::NotEqual),
 
             // Multi-character tokens
-            '0'..'9' => self.scan_number(), // Integer or float
-            '"' => self.scan_quote(),       // String("...")
+            '0'..='9' => self.scan_number(), // Integer or float
+            '"' => self.scan_quote(),        // String("...")
 
             // TODO: need to distinguish between keywords and other identifiers.
             // E.g. (assuming we're using `let`), let t = true;
@@ -85,12 +85,10 @@ impl<'src> Lexer<'src> {
             _ => todo!("Catch all character match."),
         };
 
-        let new_token = Token {
+        Token {
             token: token_type,
             offset: start_byte,
-        };
-
-        new_token
+        }
     }
 
     // Scan passed whitespace.
