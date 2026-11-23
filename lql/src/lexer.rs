@@ -72,7 +72,7 @@ impl<'src> Lexer<'src> {
             '0'..='9' => self.scan_number(), // Integer or float
             '"' => self.scan_quote(),        // String("...")
 
-            'a'..='z' | 'A'..='Z' | '_' => todo!("Tokenize Identifier"),
+            'a'..='z' | 'A'..='Z' | '_' => self.scan_ident(),
 
             // TODO: Needs to be an error.
             _ => todo!("Catch all character match."),
@@ -142,18 +142,9 @@ impl<'src> Lexer<'src> {
                 });
             }
 
-            println!(
-                "End of while loop, prev_char = {}, curr_char = {}",
-                prev_char, self.curr_char
-            );
             prev_char = self.curr_char;
             self.scan_source();
         }
-
-        println!(
-            "Found end quote. prev_char = {}, curr_char = {}",
-            prev_char, self.curr_char
-        );
 
         self.scan_source(); // Consume the end quote.
         // Avoid referencing the end quote, hence offset - 1.
@@ -192,6 +183,21 @@ impl<'src> Lexer<'src> {
             TokenType::Integer(i)
         }
     }
+
+    fn scan_ident(&mut self) -> TokenType<'src> {
+        let start = self.offset;
+        let mut prev_char = self.curr_char;
+
+        // Scan for valid characters that could make up the identifier.
+        // Use peek() in order to stop scanning at the last character.
+        while let Some((_, ch)) = self.iter.peek() {
+            if ch.is_ascii_alphanumeric() || *ch == '_' {
+                self.scan_source();
+            }
+        }
+
+        TokenType::Identifier(&self.input[start..self.offset + 1])
+    }
 }
 
 // TODO: Replace with miette's LabeledSpan
@@ -208,10 +214,6 @@ impl<'src> Iterator for Lexer<'src> {
         let token = self.next_token();
 
         if let TokenType::Err(err) = token.token {
-            println!(
-                "Lexer Error @ {}..{}: {}",
-                token.offset, err.offset, err.message
-            );
             return None; // Short-circuit the iteration.
         }
 
@@ -430,5 +432,32 @@ mod tests {
             },
             actual[0]
         )
+    }
+
+    #[test]
+    pub fn test_ident_1() {
+        let mut lex = Lexer::new("hello");
+        assert_eq!(
+            Token {
+                token: TokenType::Identifier("hello"),
+                offset: 0,
+            },
+            lex.next_token()
+        );
+    }
+
+    #[test]
+    pub fn test_ident_2() {
+        let mut lex = Lexer::new("hello = true;");
+
+        #[rustfmt::skip]
+        let expected = vec![
+            Token { token: TokenType::Identifier("hello"), offset : 0},
+            Token { token: TokenType::Equal, offset : 6},
+            Token { token: TokenType::Identifier("true"), offset : 8},
+            Token { token: TokenType::Semicolon, offset : 12 },
+        ];
+
+        assert_eq!(expected, lex.tokenize());
     }
 }
