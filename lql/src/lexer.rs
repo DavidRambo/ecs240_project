@@ -5,7 +5,52 @@
 // - Bob Nystrom's https://craftinginterpreters.com/scanning.html
 use std::{iter::Peekable, str::CharIndices};
 
-use super::syntax::{Token, TokenType};
+// Types of minimally valid syntactic units.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum TokenType<'src> {
+    LParen,    // (
+    RParen,    // )
+    LBracket,  // [
+    RBracket,  // ]
+    LBrace,    // {
+    RBrace,    // }
+    Comma,     // ,
+    Semicolon, // ;
+    Plus,      // +
+    Minus,     // -
+    Star,      // *
+    Slash,     // /
+    Period,    // .
+
+    LAng,             // <
+    RAng,             // >
+    LessThanEqual,    // <=
+    GreaterThanEqual, // >=
+    Equal,            // =
+    NotEqual,         // !=
+    EqualEqual,       // ==
+    Bang,             // !
+
+    // Data Types
+    String(&'src str), // "..."
+    Integer(i64),
+    Float(f64),
+    Boolean(bool), // true or false
+
+    Identifier(&'src str), // Keywords, variables, function names
+
+    // Comment?
+    EOF, // End Of source File.
+
+    Err(crate::lexer::LexerError<'src>),
+}
+
+// How the interpreter represents the minimal syntactic unit from source code.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Token<'src> {
+    pub token: TokenType<'src>,
+    pub offset: usize,
+}
 
 // Tokenizer.
 //
@@ -72,7 +117,7 @@ impl<'src> Lexer<'src> {
             '0'..='9' => self.scan_number(), // Integer or float
             '"' => self.scan_quote(),        // String("...")
 
-            'a'..='z' | 'A'..='Z' | '_' => self.scan_ident(),
+            'a'..='z' | 'A'..='Z' | '_' => self.scan_ident(), // Identifier(&str)
 
             // TODO: Needs to be an error.
             _ => todo!("Catch all character match."),
