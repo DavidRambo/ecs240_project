@@ -43,6 +43,7 @@ pub enum TokenType<'src> {
     Insert,
     Create,
     Index,
+    Table, 
 
     EOF, // End Of source File.
 }
@@ -54,4 +55,14 @@ pub struct Token<'src> {
     pub literal: &'src str,
     // Include byte position? char index (using CharIndices)? line?
     pub offset: usize,
+}
+
+impl<'src> Token<'src> {
+    pub fn new(ttype: TokenType<'src>, literal: &'src str, offset: usize) -> Self {
+        Self {
+            token: ttype,
+            literal,
+            offset,
+        }
+    }
 }

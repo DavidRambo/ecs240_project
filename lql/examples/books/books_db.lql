@@ -1,0 +1,14 @@
+CREATE TABLE book (
+    id INT PRIMARY KEY,
+    name TEXT,
+);
+
+CREATE TABLE chapter (
+    id INT PRIMARY KEY,
+
+    name TEXT,
+
+    book_id INT,
+
+    FOREIGN book_id REF book(id),
+)
