@@ -5,8 +5,6 @@
 // - Bob Nystrom's https://craftinginterpreters.com/scanning.html
 use std::{iter::Peekable, str::CharIndices};
 
-use crate::syntax::LexerError;
-
 use super::syntax::{Token, TokenType};
 
 // Tokenizer.
@@ -207,6 +205,13 @@ impl<'src> Lexer<'src> {
             TokenType::Integer(i)
         }
     }
+}
+
+// TODO: Replace with miette's LabeledSpan
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LexerError<'a> {
+    pub offset: usize, // NOTE: This may be redundant.
+    pub message: &'a str,
 }
 
 impl<'src> Iterator for Lexer<'src> {
