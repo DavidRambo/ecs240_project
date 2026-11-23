@@ -5,6 +5,8 @@
 // - Bob Nystrom's https://craftinginterpreters.com/scanning.html
 use std::{iter::Peekable, str::CharIndices};
 
+use crate::syntax::LexerError;
+
 use super::syntax::{Token, TokenType};
 
 // Tokenizer.
@@ -166,6 +168,14 @@ impl<'src> Iterator for Lexer<'src> {
 
     fn next(&mut self) -> Option<Self::Item> {
         let token = self.next_token();
+
+        if let TokenType::Err(err) = token.token {
+            println!(
+                "Lexer Error @ {}..{}: {}",
+                token.offset, err.offset, err.message
+            );
+            return None; // Short-circuit the iteration.
+        }
 
         self.scan_source(); // Load Lexer with next character.
 

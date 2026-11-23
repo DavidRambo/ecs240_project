@@ -47,6 +47,8 @@ pub enum TokenType<'src> {
     Index,  // index(...)
 
     EOF, // End Of source File.
+
+    Err(LexerError<'src>),
 }
 
 // How the interpreter represents the minimal syntactic unit from source code.
@@ -54,4 +56,10 @@ pub enum TokenType<'src> {
 pub struct Token<'src> {
     pub token: TokenType<'src>,
     pub offset: usize,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LexerError<'a> {
+    pub offset: usize, // NOTE: This may be redundant.
+    pub message: &'a str,
 }
