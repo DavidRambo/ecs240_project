@@ -28,7 +28,7 @@ impl<'src> Lexer<'src> {
             offset: 0,
         };
 
-        // Call the scan method to consume the initialer's dummy char.
+        // Call the scan method to consume the initial dummy char.
         new_lex.scan_source();
         new_lex
     }
@@ -78,6 +78,8 @@ impl<'src> Lexer<'src> {
             _ => todo!("Catch all character match."),
         };
 
+        self.scan_source(); // Load Lexer with next character.
+
         Token {
             token: token_type,
             offset: start_byte,
@@ -88,9 +90,9 @@ impl<'src> Lexer<'src> {
     // Note that this is called between distinct tokens and never inside multi-
     // char tokens such as Strings and Variables.
     fn skip_whitespace(&mut self) {
-        while self.curr_char == '\n'
+        while self.curr_char == ' '
             || self.curr_char == '\t'
-            || self.curr_char == ' '
+            || self.curr_char == '\n'
             || self.curr_char == '\r'
         {
             self.scan_source();
@@ -145,10 +147,8 @@ impl<'src> Lexer<'src> {
             prev_char = self.curr_char;
             self.scan_source();
         }
-
-        self.scan_source(); // Consume the end quote.
         // Avoid referencing the end quote, hence offset - 1.
-        TokenType::String(&self.input[start..self.offset - 1])
+        TokenType::String(&self.input[start..self.offset])
     }
 
     fn scan_number(&mut self) -> TokenType<'src> {
@@ -190,9 +190,11 @@ impl<'src> Lexer<'src> {
 
         // Scan for valid characters that could make up the identifier.
         // Use peek() in order to stop scanning at the last character.
-        while let Some((_, ch)) = self.iter.peek() {
+        while let Some((idx, ch)) = self.iter.peek() {
             if ch.is_ascii_alphanumeric() || *ch == '_' {
                 self.scan_source();
+            } else {
+                break;
             }
         }
 
@@ -211,18 +213,16 @@ impl<'src> Iterator for Lexer<'src> {
     type Item = Token<'src>;
 
     fn next(&mut self) -> Option<Self::Item> {
-        let token = self.next_token();
+        let next_token = self.next_token();
 
-        if let TokenType::Err(err) = token.token {
+        if let TokenType::Err(err) = next_token.token {
             return None; // Short-circuit the iteration.
         }
 
-        self.scan_source(); // Load Lexer with next character.
-
-        if token.token == TokenType::EOF {
+        if next_token.token == TokenType::EOF {
             None
         } else {
-            Some(token)
+            Some(next_token)
         }
     }
 }
