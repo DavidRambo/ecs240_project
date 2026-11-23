@@ -72,11 +72,6 @@ impl<'src> Lexer<'src> {
             '0'..='9' => self.scan_number(), // Integer or float
             '"' => self.scan_quote(),        // String("...")
 
-            // TODO: need to distinguish between keywords and other identifiers.
-            // E.g. (assuming we're using `let`), let t = true;
-            't' => self.scan_from_t(), // true
-            'f' => self.scan_from_f(), // false or fn
-
             'a'..='z' | 'A'..='Z' | '_' => todo!("Tokenize Identifier"),
 
             // TODO: Needs to be an error.
@@ -130,14 +125,6 @@ impl<'src> Lexer<'src> {
             self.curr_char = 0 as char;
             self.offset = self.input.len();
         }
-    }
-
-    fn scan_from_t(&mut self) -> TokenType<'src> {
-        todo!()
-    }
-
-    fn scan_from_f(&mut self) -> TokenType<'src> {
-        todo!()
     }
 
     fn scan_quote(&mut self) -> TokenType<'src> {
