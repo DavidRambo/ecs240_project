@@ -265,6 +265,50 @@ mod tests {
     }
 
     #[test]
+    pub fn test_empty_string() {
+        let mut lex = Lexer::new(r#""""#);
+        assert_eq!(
+            Token {
+                token: TokenType::String(""),
+                offset: 0,
+            },
+            lex.next_token()
+        );
+    }
+
+    #[test]
+    pub fn test_string_only() {
+        let mut lex = Lexer::new(r#""hello""#);
+        assert_eq!(
+            Token {
+                token: TokenType::String("hello"),
+                offset: 0,
+            },
+            lex.next_token()
+        );
+    }
+
+    #[test]
+    pub fn test_string_then_semicolon() {
+        let mut lex = Lexer::new(r#""hello";"#);
+        assert_eq!(
+            Token {
+                token: TokenType::String("hello"),
+                offset: 0,
+            },
+            lex.next_token()
+        );
+
+        assert_eq!(
+            Token {
+                token: TokenType::Semicolon,
+                offset: 7,
+            },
+            lex.next_token()
+        );
+    }
+
+    #[test]
     pub fn test_int_123() {
         let mut lex = Lexer::new("123");
         let actual = lex.tokenize();
