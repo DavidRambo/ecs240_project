@@ -192,19 +192,17 @@ impl<'src> Lexer<'src> {
                 self.scan_source();
             }
 
-            // Convert &str[] into float.
+            // Convert &str into float.
             let f_str = self.input[start..self.offset].replace([',', '_'], "");
             let f: f64 = f_str
                 .parse()
-                .expect("The &str[] should be all ascii digits and one period.");
+                .expect("The &str should be all ascii digits and one period.");
 
             TokenType::Float(f)
         } else {
             // Convert numerals into an integer.
             let i_str = self.input[start..self.offset].replace([',', '_'], "");
-            let i: i64 = i_str
-                .parse()
-                .expect("The &str[] should be all ascii digits.");
+            let i: i64 = i_str.parse().expect("The &str should be all ascii digits.");
 
             TokenType::Integer(i)
         }
