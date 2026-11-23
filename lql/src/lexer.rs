@@ -72,6 +72,14 @@ impl<'src> Lexer<'src> {
 
             // Multi-character tokens
             '0'..'9' => self.scan_number(), // Integer or float
+            '"' => self.scan_quote(),       // String("...")
+
+            // TODO: need to distinguish between keywords and other identifiers.
+            // E.g. (assuming we're using `let`), let t = true;
+            't' => self.scan_from_t(), // true
+            'f' => self.scan_from_f(), // false or fn
+
+            'a'..='z' | 'A'..='Z' | '_' => todo!("Tokenize Identifier"),
 
             // TODO: Needs to be an error.
             _ => todo!("Catch all character match."),
@@ -127,6 +135,48 @@ impl<'src> Lexer<'src> {
             self.offset = self.input.len();
         }
     }
+
+    fn scan_from_t(&mut self) -> TokenType<'src> {
+        todo!()
+    }
+
+    fn scan_from_f(&mut self) -> TokenType<'src> {
+        todo!()
+    }
+
+    fn scan_quote(&mut self) -> TokenType<'src> {
+        self.scan_source(); // Get first character after open quote.
+        let start = self.offset;
+        let mut prev_char = '"';
+
+        // Looking for quote to close the open string.
+        while self.curr_char != '"' || prev_char == '\\' {
+            // Reached end of file before finding a closing quotation mark.
+            if self.offset >= self.input.len() && (self.curr_char != '"' || prev_char == '\\') {
+                return TokenType::Err(LexerError {
+                    offset: self.offset,
+                    message: "String left open at end of file.",
+                });
+            }
+
+            println!(
+                "End of while loop, prev_char = {}, curr_char = {}",
+                prev_char, self.curr_char
+            );
+            prev_char = self.curr_char;
+            self.scan_source();
+        }
+
+        println!(
+            "Found end quote. prev_char = {}, curr_char = {}",
+            prev_char, self.curr_char
+        );
+
+        self.scan_source(); // Consume the end quote.
+        // Avoid referencing the end quote, hence offset - 1.
+        TokenType::String(&self.input[start..self.offset - 1])
+    }
+
     fn scan_number(&mut self) -> TokenType<'src> {
         let start = self.offset;
 
@@ -313,6 +363,18 @@ mod tests {
             Token {
                 token: TokenType::Semicolon,
                 offset: 7,
+            },
+            lex.next_token()
+        );
+    }
+
+    #[test]
+    pub fn test_string_escaped_quotes() {
+        let mut lex = Lexer::new(r#""hello, \"world.\"""#); // "hello, \"world.\"
+        assert_eq!(
+            Token {
+                token: TokenType::String("hello, \\\"world.\\\""),
+                offset: 0,
             },
             lex.next_token()
         );
