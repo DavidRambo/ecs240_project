@@ -28,23 +28,23 @@ pub enum TokenType<'src> {
     Bang,             // !
 
     // Data Types
-    String(&'src str),
-    Integer,
-    Float,
-    Boolean,
+    String(&'src str), // "..."
+    Integer(i64),
+    Float(f64),
+    Boolean(bool), // true or false
 
     // Literals
-    Variable(&'src str), // Identifier?
+    Identifier(&'src str), // Variables, function names
     // Comment?
 
     // Keywords
-    If,
-    Else,
-    Fn,
-    Search,
-    Insert,
-    Create,
-    Index,
+    If,     // if
+    Else,   // else
+    Fn,     // fn
+    Search, // search(...)
+    Insert, // insert(...)
+    Create, // create(...)
+    Index,  // index(...)
 
     EOF, // End Of source File.
 }

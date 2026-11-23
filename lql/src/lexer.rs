@@ -69,6 +69,7 @@ impl<'src> Lexer<'src> {
             '!' => self.scan_for_equal(TokenType::Bang, TokenType::NotEqual),
 
             // Multi-character tokens
+            '0'..'9' => self.scan_number(), // Integer or float
 
             // TODO: Needs to be an error.
             _ => todo!("Catch all character match."),
@@ -122,6 +123,40 @@ impl<'src> Lexer<'src> {
         } else {
             self.curr_char = 0 as char;
             self.offset = self.input.len();
+        }
+    }
+    fn scan_number(&mut self) -> TokenType<'src> {
+        let start = self.offset;
+
+        // First, scan for contiguous numerals.
+        while self.curr_char.is_ascii_digit() || self.curr_char == '_' || self.curr_char == ',' {
+            self.scan_source();
+        }
+
+        // Second, check for decimal point.
+        if self.curr_char == '.' {
+            // Third, scan for mantissa.
+            self.scan_source(); // Consume mantissa.
+            while self.curr_char.is_ascii_digit() || self.curr_char == '_' || self.curr_char == ','
+            {
+                self.scan_source();
+            }
+
+            // Convert &str[] into float.
+            let f_str = self.input[start..self.offset].replace([',', '_'], "");
+            let f: f64 = f_str
+                .parse()
+                .expect("The &str[] should be all ascii digits and one period.");
+
+            TokenType::Float(f)
+        } else {
+            // Convert numerals into an integer.
+            let i_str = self.input[start..self.offset].replace([',', '_'], "");
+            let i: i64 = i_str
+                .parse()
+                .expect("The &str[] should be all ascii digits.");
+
+            TokenType::Integer(i)
         }
     }
 }
@@ -227,5 +262,69 @@ mod tests {
             },
             actual[4]
         );
+    }
+
+    #[test]
+    pub fn test_int_123() {
+        let mut lex = Lexer::new("123");
+        let actual = lex.tokenize();
+
+        assert_eq!(
+            Token {
+                token: TokenType::Integer(123),
+                offset: 0,
+            },
+            actual[0]
+        )
+    }
+
+    #[test]
+    pub fn test_int_with_comma() {
+        let mut lex = Lexer::new("1,230");
+        let actual = lex.tokenize();
+
+        assert_eq!(
+            Token {
+                token: TokenType::Integer(1230),
+                offset: 0,
+            },
+            actual[0]
+        )
+    }
+
+    #[test]
+    pub fn test_int_1_2_3_42() {
+        let mut lex = Lexer::new("1 2 3 42");
+        let actual = lex.tokenize();
+
+        assert_eq!(
+            Token {
+                token: TokenType::Integer(1),
+                offset: 0,
+            },
+            actual[0]
+        );
+
+        assert_eq!(
+            Token {
+                token: TokenType::Integer(42),
+                offset: 6,
+            },
+            actual[3]
+        );
+    }
+
+    #[test]
+    pub fn test_float_1() {
+        let mut lex = Lexer::new("1.230");
+        let actual = lex.tokenize();
+
+        assert_eq!(
+            Token {
+                token: TokenType::Float(1.230),
+                offset: 0,
+            },
+            actual[0]
+        )
     }
 }
