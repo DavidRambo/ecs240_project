@@ -3,7 +3,7 @@
 // - Eli Bendersky: https://github.com/eliben/code-for-blog/blob/main/2022/rust-tablegen-lexer/src/slice.rs#L156
 // - Jon Gjengset's https://www.youtube.com/watch?v=mNOLaw-_Buc
 // - Bob Nystrom's https://craftinginterpreters.com/scanning.html
-use std::{iter::Peekable, str::CharIndices};
+use std::{collections::HashMap, iter::Peekable, str::CharIndices};
 
 // Types of minimally valid syntactic units.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -37,7 +37,17 @@ pub enum TokenType<'src> {
     Float(f64),
     Boolean(bool), // true or false
 
-    Identifier(&'src str), // Keywords, variables, function names
+    Identifier(&'src str),
+
+    // TODO: Keywords, variables, function names
+    False,
+    True,
+    Fn,
+    Create,
+    Index,
+    Insert,
+    Load,
+    Search,
 
     // Comment?
     EOF, // End Of source File.
@@ -52,6 +62,12 @@ pub struct Token<'src> {
     pub offset: usize,
 }
 
+impl<'src> Token<'src> {
+    pub fn check_for_keyword(&mut self) {
+        todo!();
+    }
+}
+
 // Tokenizer.
 //
 pub struct Lexer<'src> {
@@ -62,6 +78,7 @@ pub struct Lexer<'src> {
     // Track the most recently lexed character and its position in the input.
     curr_char: char,
     offset: usize,
+    keywords: HashMap<&'static str, TokenType<'src>>,
 }
 
 impl<'src> Lexer<'src> {
@@ -71,6 +88,16 @@ impl<'src> Lexer<'src> {
             iter: input.char_indices().peekable(),
             curr_char: 0 as char,
             offset: 0,
+            keywords: HashMap::from([
+                ("false", TokenType::False),
+                ("true", TokenType::True),
+                ("fn", TokenType::Fn),
+                ("Create", TokenType::Create),
+                ("Index", TokenType::Index),
+                ("Insert", TokenType::Insert),
+                ("Load", TokenType::Load),
+                ("Search", TokenType::Search),
+            ]),
         };
 
         // Call the scan method to consume the initial dummy char.
@@ -121,6 +148,17 @@ impl<'src> Lexer<'src> {
 
             // TODO: Needs to be an error.
             _ => todo!("Catch all character match."),
+        };
+
+        // Check Identifier for keywords
+        let token_type = if let TokenType::Identifier(literal) = token_type {
+            if self.keywords.contains_key(literal) {
+                *self.keywords.get(literal).unwrap()
+            } else {
+                token_type
+            }
+        } else {
+            token_type
         };
 
         self.scan_source(); // Load Lexer with next character.
@@ -531,14 +569,51 @@ mod tests {
 
     #[test]
     pub fn test_ident_2() {
+        let mut lex = Lexer::new("hello = dude;");
+
+        #[rustfmt::skip]
+        let expected = vec![
+            Token { token: TokenType::Identifier("hello"), offset: 0},
+            Token { token: TokenType::Equal, offset: 6},
+            Token { token: TokenType::Identifier("dude"), offset: 8},
+            Token { token: TokenType::Semicolon, offset: 12 },
+        ];
+
+        assert_eq!(expected, lex.tokenize());
+    }
+
+    #[test]
+    pub fn test_keyword_true() {
         let mut lex = Lexer::new("hello = true;");
 
         #[rustfmt::skip]
         let expected = vec![
-            Token { token: TokenType::Identifier("hello"), offset : 0},
-            Token { token: TokenType::Equal, offset : 6},
-            Token { token: TokenType::Identifier("true"), offset : 8},
-            Token { token: TokenType::Semicolon, offset : 12 },
+            Token { token: TokenType::Identifier("hello"), offset: 0},
+            Token { token: TokenType::Equal, offset: 6},
+            Token { token: TokenType::True, offset: 8},
+            Token { token: TokenType::Semicolon, offset: 12 },
+        ];
+
+        assert_eq!(expected, lex.tokenize());
+    }
+
+    #[test]
+    pub fn test_search_statement() {
+        let mut lex = Lexer::new("results = Search(table, id > 10);");
+
+        #[rustfmt::skip]
+        let expected = vec![
+            Token { token: TokenType::Identifier("results"), offset: 0},
+            Token { token: TokenType::Equal, offset: 8},
+            Token { token: TokenType::Search, offset: 10},
+            Token { token: TokenType::LParen, offset: 16},
+            Token { token: TokenType::Identifier("table"), offset: 17},
+            Token { token: TokenType::Comma, offset: 22},
+            Token { token: TokenType::Identifier("id"), offset: 24},
+            Token { token: TokenType::RAng, offset: 27},
+            Token { token: TokenType::Integer(10), offset: 29},
+            Token { token: TokenType::RParen, offset: 31},
+            Token { token: TokenType::Semicolon, offset: 32},
         ];
 
         assert_eq!(expected, lex.tokenize());
