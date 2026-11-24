@@ -200,21 +200,29 @@ impl<'src> Lexer<'src> {
         let start = self.offset;
 
         // First, scan for contiguous numerals.
-        while self.curr_char.is_ascii_digit() || self.curr_char == '_' || self.curr_char == ',' {
-            self.scan_source();
+        while let Some((idx, ch)) = self.iter.peek() {
+            if ch.is_ascii_digit() || *ch == '_' {
+                self.scan_source();
+            } else {
+                break;
+            }
         }
 
         // Second, check for decimal point.
-        if self.curr_char == '.' {
+        if let Some((_, '.')) = self.iter.peek() {
+            self.scan_source(); // Consume decimal point.
+
             // Third, scan for mantissa.
-            self.scan_source(); // Consume mantissa.
-            while self.curr_char.is_ascii_digit() || self.curr_char == '_' || self.curr_char == ','
-            {
-                self.scan_source();
+            while let Some((_, ch)) = self.iter.peek() {
+                if ch.is_ascii_digit() || *ch == '_' {
+                    self.scan_source();
+                } else {
+                    break;
+                }
             }
 
             // Convert &str into float.
-            let f_str = self.input[start..self.offset].replace([',', '_'], "");
+            let f_str = self.input[start..self.offset + 1].replace('_', "");
             let f: f64 = f_str
                 .parse()
                 .expect("The &str should be all ascii digits and one period.");
@@ -222,7 +230,7 @@ impl<'src> Lexer<'src> {
             TokenType::Float(f)
         } else {
             // Convert numerals into an integer.
-            let i_str = self.input[start..self.offset].replace([',', '_'], "");
+            let i_str = self.input[start..self.offset + 1].replace('_', "");
             let i: i64 = i_str.parse().expect("The &str should be all ascii digits.");
 
             TokenType::Integer(i)
@@ -430,17 +438,33 @@ mod tests {
     }
 
     #[test]
-    pub fn test_int_with_comma() {
+    pub fn test_ints_with_comma_sep() {
         let mut lex = Lexer::new("1,230");
         let actual = lex.tokenize();
 
         assert_eq!(
             Token {
-                token: TokenType::Integer(1230),
+                token: TokenType::Integer(1),
                 offset: 0,
             },
             actual[0]
-        )
+        );
+
+        assert_eq!(
+            Token {
+                token: TokenType::Comma,
+                offset: 1,
+            },
+            actual[1]
+        );
+
+        assert_eq!(
+            Token {
+                token: TokenType::Integer(230),
+                offset: 2,
+            },
+            actual[2]
+        );
     }
 
     #[test]
