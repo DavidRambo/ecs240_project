@@ -129,42 +129,73 @@ pub mod build {
     }
 
     pub fn bin(op: BinOp, left: Expr, right: Expr) -> Expr {
-        Expr::Binary { op, left: Box::new(left), right: Box::new(right) }
+        Expr::Binary {
+            op,
+            left: Box::new(left),
+            right: Box::new(right),
+        }
     }
 
     pub fn field(name: &str, ty: Type, primary: bool) -> Field {
-        Field { name: name.to_string(), ty, primary }
+        Field {
+            name: name.to_string(),
+            ty,
+            primary,
+        }
     }
 
     pub fn create(table: &str, fields: Vec<Field>) -> Stmt {
-        Stmt::Command(Command::Create { table: table.to_string(), fields })
+        Stmt::Command(Command::Create {
+            table: table.to_string(),
+            fields,
+        })
     }
 
     pub fn insert(table: &str, values: Vec<Expr>) -> Stmt {
-        Stmt::Command(Command::Insert { table: table.to_string(), values })
+        Stmt::Command(Command::Insert {
+            table: table.to_string(),
+            values,
+        })
     }
 
     pub fn update(table: &str, filter: Option<Expr>, assignments: Vec<(&str, Expr)>) -> Stmt {
         Stmt::Command(Command::Update {
             table: table.to_string(),
             filter,
-            assignments: assignments.into_iter().map(|(c, e)| (c.to_string(), e)).collect(),
+            assignments: assignments
+                .into_iter()
+                .map(|(c, e)| (c.to_string(), e))
+                .collect(),
         })
     }
 
     pub fn delete(table: &str, filter: Option<Expr>) -> Stmt {
-        Stmt::Command(Command::Delete { table: table.to_string(), filter })
+        Stmt::Command(Command::Delete {
+            table: table.to_string(),
+            filter,
+        })
     }
 
     pub fn index(table: &str, column: &str) -> Stmt {
-        Stmt::Command(Command::Index { table: table.to_string(), column: column.to_string() })
+        Stmt::Command(Command::Index {
+            table: table.to_string(),
+            column: column.to_string(),
+        })
     }
 
     pub fn search(table: &str, filter: Option<Expr>, cost_limit: Option<usize>) -> Stmt {
-        Stmt::Command(Command::Search { table: table.to_string(), filter, cost_limit })
+        Stmt::Command(Command::Search {
+            table: table.to_string(),
+            filter,
+            cost_limit,
+        })
     }
 
     pub fn let_(ty: Type, name: &str, value: Expr) -> Stmt {
-        Stmt::Let { ty, name: name.to_string(), value }
+        Stmt::Let {
+            ty,
+            name: name.to_string(),
+            value,
+        }
     }
 }
