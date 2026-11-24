@@ -40,9 +40,12 @@ pub enum TokenType<'src> {
     Identifier(&'src str),
 
     // TODO: Keywords, variables, function names
+    If,
+    Else,
     False,
     True,
     Fn,
+    Return,
     Create,
     Index,
     Insert,
@@ -89,9 +92,12 @@ impl<'src> Lexer<'src> {
             curr_char: 0 as char,
             offset: 0,
             keywords: HashMap::from([
+                ("if", TokenType::If),
+                ("else", TokenType::Else),
                 ("false", TokenType::False),
                 ("true", TokenType::True),
                 ("fn", TokenType::Fn),
+                ("return", TokenType::Return),
                 ("Create", TokenType::Create),
                 ("Index", TokenType::Index),
                 ("Insert", TokenType::Insert),
