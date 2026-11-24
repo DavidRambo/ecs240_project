@@ -480,6 +480,20 @@ mod tests {
     }
 
     #[test]
+    pub fn test_float_2() {
+        let mut lex = Lexer::new("1_000.230");
+        let actual = lex.tokenize();
+
+        assert_eq!(
+            Token {
+                token: TokenType::Float(1000.230),
+                offset: 0,
+            },
+            actual[0]
+        )
+    }
+
+    #[test]
     pub fn test_ident_1() {
         let mut lex = Lexer::new("hello");
         assert_eq!(
