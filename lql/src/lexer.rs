@@ -39,7 +39,7 @@ pub enum TokenType<'src> {
 
     Identifier(&'src str),
 
-    // TODO: Keywords, variables, function names
+    // Keywords
     If,
     Else,
     False,
@@ -48,6 +48,7 @@ pub enum TokenType<'src> {
     Return,
     Create,
     Index,
+    Info,
     Insert,
     Load,
     Search,
@@ -100,6 +101,7 @@ impl<'src> Lexer<'src> {
                 ("return", TokenType::Return),
                 ("Create", TokenType::Create),
                 ("Index", TokenType::Index),
+                ("Info", TokenType::Info),
                 ("Insert", TokenType::Insert),
                 ("Load", TokenType::Load),
                 ("Search", TokenType::Search),
