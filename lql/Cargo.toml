@@ -3,8 +3,9 @@ name = "lql"
 version = "0.1.0"
 edition = "2024"
 
-[dependencies]
-
 [[bin]]
 name = "db_demo"
 path = "src/scripts/db_demo.rs"
+
+[dependencies]
+miette = { version = "7.6.0", features = ["fancy"] }
