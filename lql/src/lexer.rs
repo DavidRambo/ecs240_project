@@ -1,9 +1,10 @@
-#![allow(unused)]
 // Code here inspired by:
 // - Eli Bendersky: https://github.com/eliben/code-for-blog/blob/main/2022/rust-tablegen-lexer/src/slice.rs#L156
 // - Jon Gjengset's https://www.youtube.com/watch?v=mNOLaw-_Buc
 // - Bob Nystrom's https://craftinginterpreters.com/scanning.html
-use std::{iter::Peekable, str::CharIndices};
+use std::{collections::HashMap, iter::Peekable, str::CharIndices, sync::Arc};
+
+use miette::{NamedSource, SourceSpan};
 
 // Types of minimally valid syntactic units.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -37,12 +38,26 @@ pub enum TokenType<'src> {
     Float(f64),
     Boolean(bool), // true or false
 
-    Identifier(&'src str), // Keywords, variables, function names
+    Identifier(&'src str),
+
+    // Keywords
+    If,
+    Else,
+    False,
+    True,
+    Fn,
+    Return,
+    Create,
+    Index,
+    Info,
+    Insert,
+    Load,
+    Search,
 
     // Comment?
     EOF, // End Of source File.
 
-    Err(crate::lexer::LexerError<'src>),
+    Err,
 }
 
 // How the interpreter represents the minimal syntactic unit from source code.
@@ -52,25 +67,48 @@ pub struct Token<'src> {
     pub offset: usize,
 }
 
+impl<'src> Token<'src> {
+    pub fn check_for_keyword(&mut self) {
+        todo!();
+    }
+}
+
 // Tokenizer.
 //
 pub struct Lexer<'src> {
-    input: &'src str,
+    input: &'src Arc<str>,
     iter: Peekable<CharIndices<'src>>, // Idea from https://eli.thegreenplace.net/2022/rewriting-the-lexer-benchmark-in-rust/
     // NOTE: It may be more performant to clone the iterator instead of using Peekable.
 
     // Track the most recently lexed character and its position in the input.
     curr_char: char,
     offset: usize,
+    keywords: HashMap<&'static str, TokenType<'src>>,
+    error: Option<LexerError>,
 }
 
 impl<'src> Lexer<'src> {
-    pub fn new(input: &'src str) -> Self {
+    pub fn new(input: &'src Arc<str>) -> Self {
         let mut new_lex = Self {
             input,
             iter: input.char_indices().peekable(),
             curr_char: 0 as char,
             offset: 0,
+            keywords: HashMap::from([
+                ("if", TokenType::If),
+                ("else", TokenType::Else),
+                ("false", TokenType::False),
+                ("true", TokenType::True),
+                ("fn", TokenType::Fn),
+                ("return", TokenType::Return),
+                ("Create", TokenType::Create),
+                ("Index", TokenType::Index),
+                ("Info", TokenType::Info),
+                ("Insert", TokenType::Insert),
+                ("Load", TokenType::Load),
+                ("Search", TokenType::Search),
+            ]),
+            error: None,
         };
 
         // Call the scan method to consume the initial dummy char.
@@ -78,14 +116,14 @@ impl<'src> Lexer<'src> {
         new_lex
     }
 
-    pub fn next_token(&mut self) -> Token<'src> {
+    pub fn next_token(&mut self) -> Result<Token<'src>, miette::Error> {
         self.skip_whitespace();
 
         if self.offset >= self.input.len() {
-            return Token {
+            return Ok(Token {
                 token: TokenType::EOF,
                 offset: self.offset,
-            };
+            });
         }
 
         // Save the offset in case the token it multi-char.
@@ -119,16 +157,34 @@ impl<'src> Lexer<'src> {
 
             'a'..='z' | 'A'..='Z' | '_' => self.scan_ident(), // Identifier(&str)
 
-            // TODO: Needs to be an error.
-            _ => todo!("Catch all character match."),
+            _ => {
+                eprintln!("Current offset: {}", self.offset);
+                return Err(LexerError {
+                    src: NamedSource::new("LQL script", Arc::clone(self.input)),
+                    err_span: SourceSpan::from(self.offset),
+                    message: Some("Error: invalid character".to_string()),
+                }
+                .into());
+            }
+        };
+
+        // Check Identifier for keywords
+        let token_type = if let TokenType::Identifier(literal) = token_type {
+            if self.keywords.contains_key(literal) {
+                *self.keywords.get(literal).unwrap()
+            } else {
+                token_type
+            }
+        } else {
+            token_type
         };
 
         self.scan_source(); // Load Lexer with next character.
 
-        Token {
+        Ok(Token {
             token: token_type,
             offset: start_byte,
-        }
+        })
     }
 
     // Scan passed whitespace.
@@ -160,7 +216,7 @@ impl<'src> Lexer<'src> {
 
     // Returns a Vec of all the tokens in the input source file.
     pub fn tokenize(&mut self) -> Vec<Token<'src>> {
-        self.into_iter().collect()
+        self.into_iter().map(|tk| tk.unwrap()).collect()
     }
 
     // Advances the lexer to the next possible token in the input.
@@ -183,10 +239,12 @@ impl<'src> Lexer<'src> {
         while self.curr_char != '"' || prev_char == '\\' {
             // Reached end of file before finding a closing quotation mark.
             if self.offset >= self.input.len() && (self.curr_char != '"' || prev_char == '\\') {
-                return TokenType::Err(LexerError {
-                    offset: self.offset,
-                    message: "String left open at end of file.",
+                self.error = Some(LexerError {
+                    src: NamedSource::new("LQL script", Arc::clone(self.input)),
+                    err_span: SourceSpan::from(start..self.offset),
+                    message: Some("Error: string left open at end of file".to_string()),
                 });
+                return TokenType::Err;
             }
 
             prev_char = self.curr_char;
@@ -200,21 +258,29 @@ impl<'src> Lexer<'src> {
         let start = self.offset;
 
         // First, scan for contiguous numerals.
-        while self.curr_char.is_ascii_digit() || self.curr_char == '_' || self.curr_char == ',' {
-            self.scan_source();
+        while let Some((_, ch)) = self.iter.peek() {
+            if ch.is_ascii_digit() || *ch == '_' {
+                self.scan_source();
+            } else {
+                break;
+            }
         }
 
         // Second, check for decimal point.
-        if self.curr_char == '.' {
+        if let Some((_, '.')) = self.iter.peek() {
+            self.scan_source(); // Consume decimal point.
+
             // Third, scan for mantissa.
-            self.scan_source(); // Consume mantissa.
-            while self.curr_char.is_ascii_digit() || self.curr_char == '_' || self.curr_char == ','
-            {
-                self.scan_source();
+            while let Some((_, ch)) = self.iter.peek() {
+                if ch.is_ascii_digit() || *ch == '_' {
+                    self.scan_source();
+                } else {
+                    break;
+                }
             }
 
             // Convert &str into float.
-            let f_str = self.input[start..self.offset].replace([',', '_'], "");
+            let f_str = self.input[start..self.offset + 1].replace('_', "");
             let f: f64 = f_str
                 .parse()
                 .expect("The &str should be all ascii digits and one period.");
@@ -222,7 +288,7 @@ impl<'src> Lexer<'src> {
             TokenType::Float(f)
         } else {
             // Convert numerals into an integer.
-            let i_str = self.input[start..self.offset].replace([',', '_'], "");
+            let i_str = self.input[start..self.offset + 1].replace('_', "");
             let i: i64 = i_str.parse().expect("The &str should be all ascii digits.");
 
             TokenType::Integer(i)
@@ -231,11 +297,10 @@ impl<'src> Lexer<'src> {
 
     fn scan_ident(&mut self) -> TokenType<'src> {
         let start = self.offset;
-        let mut prev_char = self.curr_char;
 
         // Scan for valid characters that could make up the identifier.
         // Use peek() in order to stop scanning at the last character.
-        while let Some((idx, ch)) = self.iter.peek() {
+        while let Some((_, ch)) = self.iter.peek() {
             if ch.is_ascii_alphanumeric() || *ch == '_' {
                 self.scan_source();
             } else {
@@ -247,25 +312,31 @@ impl<'src> Lexer<'src> {
     }
 }
 
-// TODO: Replace with miette's LabeledSpan
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct LexerError<'a> {
-    pub offset: usize, // NOTE: This may be redundant.
-    pub message: &'a str,
+#[derive(miette::Diagnostic, Debug, thiserror::Error)]
+#[error("Syntax error")]
+pub struct LexerError {
+    #[source_code]
+    src: miette::NamedSource<std::sync::Arc<str>>,
+
+    #[label = "Problem here"]
+    err_span: SourceSpan,
+
+    #[help]
+    message: Option<String>,
 }
 
 impl<'src> Iterator for Lexer<'src> {
-    type Item = Token<'src>;
+    type Item = Result<Token<'src>, miette::Error>;
 
     fn next(&mut self) -> Option<Self::Item> {
         let next_token = self.next_token();
 
-        if let TokenType::Err(err) = next_token.token {
-            return None; // Short-circuit the iteration.
-        }
-
-        if next_token.token == TokenType::EOF {
-            None
+        if let Ok(next_token) = next_token {
+            if next_token.token == TokenType::EOF {
+                None
+            } else {
+                Some(Ok(next_token))
+            }
         } else {
             Some(next_token)
         }
@@ -279,13 +350,14 @@ mod tests {
     #[test]
     pub fn test_empty_input() {
         let expected: Vec<Token> = vec![];
-        let mut lex = Lexer::new("");
+        let input = Arc::from("");
+        let mut lex = Lexer::new(&input);
         assert_eq!(expected, lex.tokenize());
     }
 
     #[test]
     pub fn test_whitespace_1() {
-        let input = " hello\n";
+        let input = Arc::from(" hello\n");
         let mut lex = Lexer::new(&input);
         assert_eq!(' ', lex.curr_char);
 
@@ -296,7 +368,7 @@ mod tests {
 
     #[test]
     pub fn test_single_chars() {
-        let input = "{([])}-+*/,; .";
+        let input = Arc::from("{([])}-+*/,; .");
         let mut lex = Lexer::new(&input);
         let actual = lex.tokenize();
 
@@ -322,7 +394,7 @@ mod tests {
 
     #[test]
     pub fn test_equals_chars() {
-        let input = "= == <= != !";
+        let input = Arc::from("= == <= != !");
         let mut lex = Lexer::new(&input);
         let actual = lex.tokenize();
 
@@ -361,37 +433,40 @@ mod tests {
 
     #[test]
     pub fn test_empty_string() {
-        let mut lex = Lexer::new(r#""""#);
+        let input = Arc::from(r#""""#);
+        let mut lex = Lexer::new(&input);
         assert_eq!(
             Token {
                 token: TokenType::String(""),
                 offset: 0,
             },
-            lex.next_token()
+            lex.next_token().unwrap()
         );
     }
 
     #[test]
     pub fn test_string_only() {
-        let mut lex = Lexer::new(r#""hello""#);
+        let input = Arc::from(r#""hello""#);
+        let mut lex = Lexer::new(&input);
         assert_eq!(
             Token {
                 token: TokenType::String("hello"),
                 offset: 0,
             },
-            lex.next_token()
+            lex.next_token().unwrap()
         );
     }
 
     #[test]
     pub fn test_string_then_semicolon() {
-        let mut lex = Lexer::new(r#""hello";"#);
+        let input = Arc::from(r#""hello";"#);
+        let mut lex = Lexer::new(&input);
         assert_eq!(
             Token {
                 token: TokenType::String("hello"),
                 offset: 0,
             },
-            lex.next_token()
+            lex.next_token().unwrap()
         );
 
         assert_eq!(
@@ -399,25 +474,27 @@ mod tests {
                 token: TokenType::Semicolon,
                 offset: 7,
             },
-            lex.next_token()
+            lex.next_token().unwrap()
         );
     }
 
     #[test]
     pub fn test_string_escaped_quotes() {
-        let mut lex = Lexer::new(r#""hello, \"world.\"""#); // "hello, \"world.\"
+        let input = Arc::from(r#""hello, \"world.\"""#);
+        let mut lex = Lexer::new(&input); // "hello, \"world.\"
         assert_eq!(
             Token {
                 token: TokenType::String("hello, \\\"world.\\\""),
                 offset: 0,
             },
-            lex.next_token()
+            lex.next_token().unwrap()
         );
     }
 
     #[test]
     pub fn test_int_123() {
-        let mut lex = Lexer::new("123");
+        let input = Arc::from("123");
+        let mut lex = Lexer::new(&input);
         let actual = lex.tokenize();
 
         assert_eq!(
@@ -430,22 +507,40 @@ mod tests {
     }
 
     #[test]
-    pub fn test_int_with_comma() {
-        let mut lex = Lexer::new("1,230");
+    pub fn test_ints_with_comma_sep() {
+        let input = Arc::from("1,230");
+        let mut lex = Lexer::new(&input);
         let actual = lex.tokenize();
 
         assert_eq!(
             Token {
-                token: TokenType::Integer(1230),
+                token: TokenType::Integer(1),
                 offset: 0,
             },
             actual[0]
-        )
+        );
+
+        assert_eq!(
+            Token {
+                token: TokenType::Comma,
+                offset: 1,
+            },
+            actual[1]
+        );
+
+        assert_eq!(
+            Token {
+                token: TokenType::Integer(230),
+                offset: 2,
+            },
+            actual[2]
+        );
     }
 
     #[test]
     pub fn test_int_1_2_3_42() {
-        let mut lex = Lexer::new("1 2 3 42");
+        let input = Arc::from("1 2 3 42");
+        let mut lex = Lexer::new(&input);
         let actual = lex.tokenize();
 
         assert_eq!(
@@ -467,7 +562,8 @@ mod tests {
 
     #[test]
     pub fn test_float_1() {
-        let mut lex = Lexer::new("1.230");
+        let input = Arc::from("1.230");
+        let mut lex = Lexer::new(&input);
         let actual = lex.tokenize();
 
         assert_eq!(
@@ -480,27 +576,83 @@ mod tests {
     }
 
     #[test]
+    pub fn test_float_2() {
+        let input = Arc::from("1_000.230");
+        let mut lex = Lexer::new(&input);
+        let actual = lex.tokenize();
+
+        assert_eq!(
+            Token {
+                token: TokenType::Float(1000.230),
+                offset: 0,
+            },
+            actual[0]
+        )
+    }
+
+    #[test]
     pub fn test_ident_1() {
-        let mut lex = Lexer::new("hello");
+        let input = Arc::from("hello");
+        let mut lex = Lexer::new(&input);
         assert_eq!(
             Token {
                 token: TokenType::Identifier("hello"),
                 offset: 0,
             },
-            lex.next_token()
+            lex.next_token().unwrap()
         );
     }
 
     #[test]
     pub fn test_ident_2() {
-        let mut lex = Lexer::new("hello = true;");
+        let input = Arc::from("hello = dude;");
+        let mut lex = Lexer::new(&input);
 
         #[rustfmt::skip]
         let expected = vec![
-            Token { token: TokenType::Identifier("hello"), offset : 0},
-            Token { token: TokenType::Equal, offset : 6},
-            Token { token: TokenType::Identifier("true"), offset : 8},
-            Token { token: TokenType::Semicolon, offset : 12 },
+            Token { token: TokenType::Identifier("hello"), offset: 0},
+            Token { token: TokenType::Equal, offset: 6},
+            Token { token: TokenType::Identifier("dude"), offset: 8},
+            Token { token: TokenType::Semicolon, offset: 12 },
+        ];
+
+        assert_eq!(expected, lex.tokenize());
+    }
+
+    #[test]
+    pub fn test_keyword_true() {
+        let input = Arc::from("hello = true;");
+        let mut lex = Lexer::new(&input);
+
+        #[rustfmt::skip]
+        let expected = vec![
+            Token { token: TokenType::Identifier("hello"), offset: 0},
+            Token { token: TokenType::Equal, offset: 6},
+            Token { token: TokenType::True, offset: 8},
+            Token { token: TokenType::Semicolon, offset: 12 },
+        ];
+
+        assert_eq!(expected, lex.tokenize());
+    }
+
+    #[test]
+    pub fn test_search_statement() {
+        let input = Arc::from("results = Search(table, id > 10);");
+        let mut lex = Lexer::new(&input);
+
+        #[rustfmt::skip]
+        let expected = vec![
+            Token { token: TokenType::Identifier("results"), offset: 0},
+            Token { token: TokenType::Equal, offset: 8},
+            Token { token: TokenType::Search, offset: 10},
+            Token { token: TokenType::LParen, offset: 16},
+            Token { token: TokenType::Identifier("table"), offset: 17},
+            Token { token: TokenType::Comma, offset: 22},
+            Token { token: TokenType::Identifier("id"), offset: 24},
+            Token { token: TokenType::RAng, offset: 27},
+            Token { token: TokenType::Integer(10), offset: 29},
+            Token { token: TokenType::RParen, offset: 31},
+            Token { token: TokenType::Semicolon, offset: 32},
         ];
 
         assert_eq!(expected, lex.tokenize());
