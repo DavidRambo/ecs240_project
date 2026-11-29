@@ -29,8 +29,11 @@ pub enum Literal {
     Bool(bool),
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub struct Ident(String);
+
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub enum BinOp {
+pub enum CompOp {
     Lt,
     Gt,
     Le,
@@ -39,6 +42,20 @@ pub enum BinOp {
     Ne,
     And,
     Or,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum MathOp {
+    Add,
+    Sub,
+    Div,
+    Mul,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum BinOp {
+    CompOp(CompOp),
+    MathOp(MathOp),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -96,9 +113,16 @@ pub enum Stmt {
     Command(Command),
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub enum LQLProg {
+    Expr(Expr),
+    Seq(Box<LQLProg>),
+    Stmt(Stmt),
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Program {
-    pub statements: Vec<Stmt>,
+    pub progs: Vec<LQLProg>,
 }
 
 pub mod build {

@@ -8,5 +8,6 @@ name = "db_demo"
 path = "src/scripts/db_demo.rs"
 
 [dependencies]
+indexmap = "2.14.2"
 miette = { version = "7.6.0", features = ["fancy"] }
 thiserror = "2.0.21"
