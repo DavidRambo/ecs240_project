@@ -6,7 +6,7 @@ pub enum Type {
     Float,
     String,
     Bool,
-    Array(Box<Type>),
+    Array(Vec<Type>),
 }
 
 impl fmt::Display for Type {
@@ -16,7 +16,7 @@ impl fmt::Display for Type {
             Type::Float => write!(f, "Float"),
             Type::String => write!(f, "String"),
             Type::Bool => write!(f, "Bool"),
-            Type::Array(inner) => write!(f, "Array({})", inner),
+            Type::Array(inner) => write!(f, "Array({:?})", inner),
         }
     }
 }
