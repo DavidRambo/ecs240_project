@@ -31,7 +31,7 @@ pub enum LQLValue {
     Ident(String),
     Int(i64),
     Str(String),
-    Db(db::Db),
+    Db(db::Db), // This may not belong here. It should probably be a possible function param.
     Result(db::SearchResult),
     Table(db::Table),
 }
@@ -52,6 +52,22 @@ impl fmt::Display for LQLValue {
     }
 }
 
+impl LQLValue {
+    // Returns true if the other LQLValue is the same variant as self.
+    pub fn matches_variant(&self, other: &LQLValue) -> bool {
+        match (self, other) {
+            (LQLValue::Array(_), LQLValue::Array(_)) => true,
+            (LQLValue::Bool(_), LQLValue::Bool(_)) => true,
+            (LQLValue::Float(_), LQLValue::Float(_)) => true,
+            (LQLValue::Ident(_), LQLValue::Ident(_)) => true,
+            (LQLValue::Str(_), LQLValue::Str(_)) => true,
+            (LQLValue::Result(_), LQLValue::Result(_)) => true,
+            (LQLValue::Table(_), LQLValue::Table(_)) => true,
+            _ => false,
+        }
+    }
+}
+
 struct Interpreter {
     // Records variable names and their corresponding values separately.
     // This is more efficient than using a HashMap.
@@ -61,7 +77,7 @@ struct Interpreter {
 }
 
 impl Interpreter {
-    pub fn new(prog: ast::Program) -> Self {
+    pub fn new() -> Self {
         Interpreter {
             vars: IndexSet::new(),
             vals: Vec::new(),
@@ -69,16 +85,23 @@ impl Interpreter {
     }
 
     // Interprets a complete LQL script.
-    pub fn execute(self, prog: ast::Program) {
-        todo!("Executes a CST, consuming the interpreter.")
+    pub fn execute(mut self, script: ast::Program) -> Result<(), miette::Error> {
+        for prog in script.progs {
+            self.eval(prog);
+        }
+        Ok(())
     }
     // NOTE: Is there a good reason to have execute separate from interpret?
     // The idea behind it is to have one entrypoint for interpreting a script,
     // and another for interpreting a line in the REPL.
 
     // Evaluates a concrete syntax tree, providing output and updating the runtime state.
-    pub fn eval(&mut self, prog: ast::Program) -> Result<(), miette::Error> {
-        todo!("Interpret the CST")
+    pub fn eval(&mut self, prog: ast::LQLProg) -> Result<(), miette::Error> {
+        match prog {
+            ast::LQLProg::Expr(expr) => todo!(),
+            ast::LQLProg::Stmt(stmt) => todo!(),
+        };
+        Ok(())
     }
 }
 
@@ -127,6 +150,8 @@ impl Visitor<LQLValue> for Interpreter {
         todo!()
     }
 
+    // Takes a binary operator and its two operands and dispatches to either a comparison or a
+    // math operation.
     fn visit_binop(
         &mut self,
         op: ast::BinOp,
@@ -139,6 +164,8 @@ impl Visitor<LQLValue> for Interpreter {
         }
     }
 
+    // Evaluates a comparison binary operation.
+    // It first evaluates the left operand, since it could short-circuit AND and OR comparisons.
     fn visit_comparison(
         &mut self,
         op: ast::CompOp,
@@ -147,40 +174,40 @@ impl Visitor<LQLValue> for Interpreter {
     ) -> Result<LQLValue, miette::Error> {
         let lhs = self.visit_expr(lhs)?;
 
+        // Check that lhs is bool, then if op is AND and lhs is false, or
+        // if op is OR and lhs is true, short-circuit return.
         if let LQLValue::Bool(b) = lhs {
             match op {
                 CompOp::And => {
-                    if b {
-                        return self.visit_expr(rhs);
+                    if !b {
+                        return Ok(LQLValue::Bool(false));
                     }
                 }
                 CompOp::Or => {
-                    if !b {
-                        return self.visit_expr(rhs);
+                    if b {
+                        return Ok(LQLValue::Bool(true));
                     }
                 }
-                _ => todo!("How to skip?"),
+                _ => (),
             }
-        } else {
-            return Err(miette!("Expected a boolean, but got {}", lhs));
         };
 
-        // TODO: check that lhs is bool, then if op is AND and lhs is false, or
-        // if op is OR and lhs is true, short-circuit return.
+        let rhs = self.visit_expr(rhs)?;
+        // Confirm lhs and lhs are comparable.
+        if !lhs.matches_variant(&rhs) {
+            return Err(miette!("Cannot compare {} to {}", lhs, rhs));
+        }
 
         match op {
-            CompOp::And => todo!(),
-            CompOp::Or => todo!(),
+            CompOp::And => Ok(rhs),
+            CompOp::Or => Ok(rhs),
+            CompOp::Eq => todo!(),
+            CompOp::Ne => todo!(),
             CompOp::Lt => todo!(),
             CompOp::Gt => todo!(),
             CompOp::Le => todo!(),
             CompOp::Ge => todo!(),
-            CompOp::Eq => todo!(),
-            CompOp::Ne => todo!(),
         }
-
-        let rhs = self.visit_expr(rhs);
-        todo!()
     }
 
     fn visit_mathop(
@@ -192,5 +219,20 @@ impl Visitor<LQLValue> for Interpreter {
         let (lhs, rhs) = (self.visit_expr(lhs), self.visit_expr(rhs));
 
         todo!()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::ast::{Expr, LQLProg};
+
+    use super::*;
+
+    #[test]
+    pub fn test_lqlval_int() {
+        let prog = LQLProg::Expr(ast::Expr::Literal(ast::Literal::Int(42)));
+        let mut interp = Interpreter::new();
+        let res = interp.eval(prog);
+        assert!(res.is_ok());
     }
 }
