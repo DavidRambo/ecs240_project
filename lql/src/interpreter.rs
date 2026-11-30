@@ -24,14 +24,14 @@ enum LQLVar {
 }
 
 // LQL Values that can be returned by expressions.
+#[derive(Debug)]
 pub enum LQLValue {
-    Array(Box<LQLValue>),
+    Array(Vec<LQLValue>),
     Bool(bool),
     Float(f64),
     Ident(String),
     Int(i64),
     Str(String),
-    Db(db::Db), // This may not belong here. It should probably be a possible function param.
     Result(db::SearchResult),
     Table(db::Table),
 }
@@ -39,13 +39,12 @@ pub enum LQLValue {
 impl fmt::Display for LQLValue {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
-            LQLValue::Array(values) => write!(f, "Array({})", values),
+            LQLValue::Array(values) => write!(f, "Array({:?})", values),
             LQLValue::Bool(b) => write!(f, "Bool: {}", b),
             LQLValue::Float(val) => write!(f, "Float: {}", val),
             LQLValue::Ident(id) => write!(f, "Idnet: {}", id),
             LQLValue::Int(val) => write!(f, "Int: {}", val),
             LQLValue::Str(s) => write!(f, "String: {}", s),
-            LQLValue::Db(db) => write!(f, "Db: todo!(add a `name` field to Db)"),
             LQLValue::Result(search_result) => write!(f, "Result: {:?}", search_result),
             LQLValue::Table(table) => write!(f, "Table: todo!(add a `name` field to Table)"),
         }
