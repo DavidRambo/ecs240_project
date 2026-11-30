@@ -1,9 +1,9 @@
-CREATE TABLE book (
+CREATE book (
     id INT PRIMARY KEY,
     name TEXT,
 );
 
-CREATE TABLE chapter (
+CREATE chapter (
     id INT PRIMARY KEY,
 
     name TEXT,

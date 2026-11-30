@@ -53,6 +53,14 @@ pub enum TokenType<'src> {
     Load,
     Search,
 
+    PrimaryKey, // NEEDS HANDLING
+    Table,      // NEEDS HANDLING
+    ColumnInt,  // NEEDS HANDLING
+    ColumnText, // NEEDS HANDLING
+    ColumnFloat,// NEEDS HANDLING
+    ColumnBool, // NEEDS HANDLING
+    ColumnArray,// NEEDS HANDLING
+
     // Comment?
     EOF, // End Of source File.
 
