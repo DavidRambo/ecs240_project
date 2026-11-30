@@ -116,7 +116,6 @@ pub enum Stmt {
 #[derive(Clone, Debug, PartialEq)]
 pub enum LQLProg {
     Expr(Expr),
-    Seq(Box<LQLProg>),
     Stmt(Stmt),
 }
 
