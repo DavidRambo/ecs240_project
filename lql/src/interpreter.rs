@@ -25,10 +25,10 @@ enum LQLVar {
 // LQL Values that can be returned by expressions.
 #[derive(Debug)]
 pub enum LQLValue {
+    Ok, // Successful statements return this.
     Array(Vec<LQLValue>),
     Bool(bool),
     Float(f64),
-    Ident(String),
     Var(String),
     Int(i64),
     Str(String),
@@ -52,10 +52,10 @@ fn cmp_vals<T: PartialOrd>(a: T, b: T, op: CompOp) -> bool {
 impl fmt::Display for LQLValue {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
+            LQLValue::Ok => write!(f, "Ok"),
             LQLValue::Array(values) => write!(f, "Array({:?})", values),
             LQLValue::Bool(b) => write!(f, "Bool: {}", b),
             LQLValue::Float(val) => write!(f, "Float: {}", val),
-            LQLValue::Ident(id) => write!(f, "Idnet: {}", id),
             LQLValue::Int(val) => write!(f, "Int: {}", val),
             LQLValue::Str(s) => write!(f, "String: {}", s),
             LQLValue::Result(search_result) => write!(f, "Result: {:?}", search_result),
@@ -72,7 +72,6 @@ impl LQLValue {
             (LQLValue::Array(_), LQLValue::Array(_)) => true,
             (LQLValue::Bool(_), LQLValue::Bool(_)) => true,
             (LQLValue::Float(_), LQLValue::Float(_)) => true,
-            (LQLValue::Ident(_), LQLValue::Ident(_)) => true,
             (LQLValue::Str(_), LQLValue::Str(_)) => true,
             (LQLValue::Result(_), LQLValue::Result(_)) => true,
             (LQLValue::Table(_), LQLValue::Table(_)) => true,
