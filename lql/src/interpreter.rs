@@ -131,7 +131,7 @@ impl<W: Write> Interpreter<W> {
 
     // Evaluates a concrete syntax tree, providing output and updating the runtime state.
     pub fn eval(&mut self, prog: &Rc<ast::LQLProg>) -> Result<LQLValue, miette::Error> {
-        let res = match &**prog {
+        let res = match prog.as_ref() {
             ast::LQLProg::Expr(expr) => self.visit_expr(expr),
             ast::LQLProg::Stmt(stmt) => self.visit_stmt(stmt),
         };
@@ -169,12 +169,12 @@ impl<W: Write> Visitor<LQLValue> for Interpreter<W> {
     }
 
     fn visit_expr(&mut self, expr: &Rc<ast::Expr>) -> Result<LQLValue, miette::Error> {
-        match &**expr {
+        match expr.as_ref() {
             ast::Expr::Literal(literal) => self.visit_literal(literal.clone()),
             ast::Expr::Array(exprs) => todo!("Create an LQLValue::Array"),
             ast::Expr::Binary { op, left, right } => match op {
-                ast::BinOp::CompOp(comp_op) => self.visit_comparison(*comp_op, &left, &right),
-                ast::BinOp::MathOp(math_op) => self.visit_mathop(*math_op, &left, &right),
+                ast::BinOp::CompOp(comp_op) => self.visit_comparison(*comp_op, left, right),
+                ast::BinOp::MathOp(math_op) => self.visit_mathop(*math_op, left, right),
             },
             ast::Expr::Var(_) => todo!(),
         }
