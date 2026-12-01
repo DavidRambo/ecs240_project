@@ -36,6 +36,19 @@ pub enum LQLValue {
     Table(db::Table),
 }
 
+// Helper function for Interpreter's visit_comparison()
+fn cmp_vals<T: PartialOrd>(a: T, b: T, op: CompOp) -> bool {
+    match op {
+        CompOp::Lt => a < b,
+        CompOp::Gt => a > b,
+        CompOp::Le => a <= b,
+        CompOp::Ge => a >= b,
+        CompOp::Eq => a == b,
+        CompOp::Ne => a != b,
+        _ => panic!("And and Or were already checked."),
+    }
+}
+
 impl fmt::Display for LQLValue {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
@@ -192,20 +205,23 @@ impl Visitor<LQLValue> for Interpreter {
         };
 
         let rhs = self.visit_expr(rhs)?;
-        // Confirm lhs and lhs are comparable.
-        if !lhs.matches_variant(&rhs) {
-            return Err(miette!("Cannot compare {} to {}", lhs, rhs));
-        }
 
-        match op {
-            CompOp::And => Ok(rhs),
-            CompOp::Or => Ok(rhs),
-            CompOp::Eq => todo!(),
-            CompOp::Ne => todo!(),
-            CompOp::Lt => todo!(),
-            CompOp::Gt => todo!(),
-            CompOp::Le => todo!(),
-            CompOp::Ge => todo!(),
+        // TODO: This would probably be better if I were to impl PartialOrd for LQLValue instead.
+        if (match (&lhs, &rhs) {
+            (LQLValue::Array(a), LQLValue::Array(b)) => {
+                todo!("Need to implement PartialOrd for LQLValue")
+            }
+            (LQLValue::Float(a), LQLValue::Float(b)) => cmp_vals(&a, &b, op),
+            (LQLValue::Ident(a), LQLValue::Ident(b)) => cmp_vals(&a, &b, op),
+            (LQLValue::Int(a), LQLValue::Int(b)) => cmp_vals(&a, &b, op),
+            (LQLValue::Str(a), LQLValue::Str(b)) => cmp_vals(&a, &b, op),
+            _ => {
+                return Err(miette!("Cannot compare {} to {}", lhs, rhs));
+            }
+        }) {
+            Ok(LQLValue::Bool(true))
+        } else {
+            Ok(LQLValue::Bool(false))
         }
     }
 
