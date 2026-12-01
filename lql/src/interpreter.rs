@@ -18,7 +18,6 @@ enum LQLVar {
     Float,
     Integer,
     String,
-    Db,
     Result,
     Table,
 }
@@ -30,6 +29,7 @@ pub enum LQLValue {
     Bool(bool),
     Float(f64),
     Ident(String),
+    Var(String),
     Int(i64),
     Str(String),
     Result(db::SearchResult),
@@ -60,6 +60,7 @@ impl fmt::Display for LQLValue {
             LQLValue::Str(s) => write!(f, "String: {}", s),
             LQLValue::Result(search_result) => write!(f, "Result: {:?}", search_result),
             LQLValue::Table(table) => write!(f, "Table: todo!(add a `name` field to Table)"),
+            LQLValue::Var(s) => write!(f, "Var: {}", s),
         }
     }
 }
@@ -118,9 +119,10 @@ impl Interpreter {
 }
 
 trait Visitor<T> {
-    fn visit_ident(&mut self, ident: ast::Ident) -> Result<T, miette::Error>;
     fn visit_stmt(&mut self, stmt: ast::Stmt) -> Result<T, miette::Error>;
     fn visit_expr(&mut self, expr: ast::Expr) -> Result<T, miette::Error>;
+    fn visit_literal(&mut self, literal: ast::Literal) -> Result<LQLValue, miette::Error>;
+    fn visit_var(&mut self, var: ast::Literal) -> Result<LQLValue, miette::Error>;
     fn visit_binop(
         &mut self,
         op: ast::BinOp,
@@ -149,17 +151,20 @@ impl Visitor<LQLValue> for Interpreter {
 
     fn visit_expr(&mut self, expr: ast::Expr) -> Result<LQLValue, miette::Error> {
         match expr {
-            ast::Expr::Literal(literal) => todo!(),
-            ast::Expr::Var(_) => todo!(),
+            ast::Expr::Literal(literal) => self.visit_literal(literal),
             ast::Expr::Array(exprs) => todo!(),
             ast::Expr::Binary { op, left, right } => todo!(),
+            ast::Expr::Var(_) => todo!(),
         }
-
-        todo!()
     }
 
-    fn visit_ident(&mut self, ident: ast::Ident) -> Result<LQLValue, miette::Error> {
-        todo!()
+    fn visit_literal(&mut self, literal: ast::Literal) -> Result<LQLValue, miette::Error> {
+        match literal {
+            ast::Literal::Int(a) => Ok(LQLValue::Int(a)),
+            ast::Literal::Float(a) => Ok(LQLValue::Float(a)),
+            ast::Literal::Str(a) => Ok(LQLValue::Str(a)),
+            ast::Literal::Bool(a) => Ok(LQLValue::Bool(a)),
+        }
     }
 
     // Takes a binary operator and its two operands and dispatches to either a comparison or a
@@ -233,6 +238,10 @@ impl Visitor<LQLValue> for Interpreter {
     ) -> Result<LQLValue, miette::Error> {
         let (lhs, rhs) = (self.visit_expr(lhs), self.visit_expr(rhs));
 
+        todo!()
+    }
+
+    fn visit_var(&mut self, var: ast::Literal) -> Result<LQLValue, miette::Error> {
         todo!()
     }
 }

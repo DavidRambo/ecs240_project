@@ -29,9 +29,6 @@ pub enum Literal {
     Bool(bool),
 }
 
-#[derive(Debug, Clone, PartialEq)]
-pub struct Ident(String);
-
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum CompOp {
     Lt,
