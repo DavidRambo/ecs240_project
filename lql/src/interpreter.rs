@@ -5,6 +5,7 @@ use miette::{Error, miette};
 use std::{
     collections::{HashMap, HashSet},
     fmt,
+    io::{Stdout, Write},
     rc::Rc,
 };
 
@@ -13,7 +14,7 @@ use crate::ast::CompOp;
 use super::{ast, db};
 
 // LQL variable types
-enum LQLVar {
+enum LQLVarType {
     Array,
     Bool,
     Float,
@@ -81,7 +82,7 @@ impl LQLValue {
     }
 }
 
-struct Interpreter<W: Write> {
+pub struct Interpreter<W: Write> {
     // Records variable names and their corresponding values separately.
     // This is more efficient than using a HashMap.
     // Get a variable's index into vals with vars.get_index_of()
@@ -120,21 +121,25 @@ impl<W: Write> Interpreter<W> {
     // Interprets a complete LQL script.
     pub fn execute(mut self, script: ast::Program) -> Result<(), miette::Error> {
         for prog in script.progs {
-            self.eval(prog);
+            self.eval(&prog);
         }
         Ok(())
     }
-    // NOTE: Is there a good reason to have execute separate from interpret?
+    // NOTE: Is there a good reason to have execute() separate from eval()?
     // The idea behind it is to have one entrypoint for interpreting a script,
     // and another for interpreting a line in the REPL.
 
     // Evaluates a concrete syntax tree, providing output and updating the runtime state.
-    pub fn eval(&mut self, prog: ast::LQLProg) -> Result<(), miette::Error> {
-        match prog {
-            ast::LQLProg::Expr(expr) => todo!(),
-            ast::LQLProg::Stmt(stmt) => todo!(),
+    pub fn eval(&mut self, prog: &Rc<ast::LQLProg>) -> Result<LQLValue, miette::Error> {
+        let res = match &**prog {
+            ast::LQLProg::Expr(expr) => self.visit_expr(expr),
+            ast::LQLProg::Stmt(stmt) => self.visit_stmt(stmt),
         };
-        Ok(())
+
+        self.writer.write(&"\n".as_bytes());
+        self.writer.flush();
+
+        res
     }
 }
 
@@ -157,7 +162,7 @@ trait Visitor<T> {
     ) -> Result<T, miette::Error>;
 }
 
-impl Visitor<LQLValue> for Interpreter {
+impl<W: Write> Visitor<LQLValue> for Interpreter<W> {
     // Returns true if the statement succeeds, otherwise false.
     fn visit_stmt(&mut self, stmt: &Rc<ast::Stmt>) -> Result<LQLValue, miette::Error> {
         todo!()
@@ -275,6 +280,7 @@ mod tests {
         let mut interp = Interpreter::new_tester();
         let res = interp.eval(&prog);
         assert!(res.is_ok());
-        assert_eq!(42_u8, interp.writer[0]);
+        let expected = "42\n".as_bytes();
+        assert!(&interp.writer.starts_with(&expected));
     }
 }
