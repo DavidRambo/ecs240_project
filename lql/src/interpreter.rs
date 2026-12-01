@@ -80,22 +80,42 @@ impl LQLValue {
     }
 }
 
-struct Interpreter {
+struct Interpreter<W: Write> {
     // Records variable names and their corresponding values separately.
     // This is more efficient than using a HashMap.
     // Get a variable's index into vals with vars.get_index_of()
     vars: IndexSet<String>,
     vals: Vec<Option<LQLValue>>,
+    writer: W,
 }
 
-impl Interpreter {
+impl Interpreter<Stdout> {
     pub fn new() -> Self {
         Interpreter {
             vars: IndexSet::new(),
             vals: Vec::new(),
+            writer: std::io::stdout(),
         }
     }
+}
 
+impl Default for Interpreter<Stdout> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Interpreter<Vec<u8>> {
+    pub fn new_tester() -> Self {
+        Interpreter {
+            vars: IndexSet::new(),
+            vals: Vec::new(),
+            writer: Vec::new(),
+        }
+    }
+}
+
+impl<W: Write> Interpreter<W> {
     // Interprets a complete LQL script.
     pub fn execute(mut self, script: ast::Program) -> Result<(), miette::Error> {
         for prog in script.progs {
@@ -254,8 +274,9 @@ mod tests {
     #[test]
     pub fn test_lqlval_int() {
         let prog = LQLProg::Expr(ast::Expr::Literal(ast::Literal::Int(42)));
-        let mut interp = Interpreter::new();
+        let mut interp = Interpreter::new_tester();
         let res = interp.eval(prog);
         assert!(res.is_ok());
+        assert_eq!(42_u8, interp.writer[0]);
     }
 }
