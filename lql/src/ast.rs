@@ -6,7 +6,7 @@ pub enum Type {
     Float,
     String,
     Bool,
-    Array(Vec<Type>),
+    Array(Rc<Type>),
 }
 
 impl fmt::Display for Type {
