@@ -87,15 +87,6 @@ pub enum Command {
         table: String,
         values: Vec<Expr>,
     },
-    Update {
-        table: String,
-        filter: Option<Expr>,
-        assignments: Vec<(String, Expr)>,
-    },
-    Delete {
-        table: String,
-        filter: Option<Expr>,
-    },
     Index {
         table: String,
         column: String,
@@ -178,24 +169,6 @@ pub mod build {
         Stmt::Command(Command::Insert {
             table: table.to_string(),
             values,
-        })
-    }
-
-    pub fn update(table: &str, filter: Option<Expr>, assignments: Vec<(&str, Expr)>) -> Stmt {
-        Stmt::Command(Command::Update {
-            table: table.to_string(),
-            filter,
-            assignments: assignments
-                .into_iter()
-                .map(|(c, e)| (c.to_string(), e))
-                .collect(),
-        })
-    }
-
-    pub fn delete(table: &str, filter: Option<Expr>) -> Stmt {
-        Stmt::Command(Command::Delete {
-            table: table.to_string(),
-            filter,
         })
     }
 
