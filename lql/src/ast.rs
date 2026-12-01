@@ -1,4 +1,4 @@
-use std::fmt;
+use std::{fmt, rc::Rc};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Type {
@@ -69,8 +69,8 @@ pub enum Expr {
     Array(Vec<Expr>),
     Binary {
         op: BinOp,
-        left: Box<Expr>,
-        right: Box<Expr>,
+        left: Rc<Expr>,
+        right: Rc<Expr>,
     },
 }
 
@@ -103,16 +103,18 @@ pub enum Stmt {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum LQLProg {
-    Expr(Expr),
-    Stmt(Stmt),
+    Expr(Rc<Expr>),
+    Stmt(Rc<Stmt>),
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Program {
-    pub progs: Vec<LQLProg>,
+    pub progs: Vec<Rc<LQLProg>>,
 }
 
 pub mod build {
+    use std::rc::Rc;
+
     use super::*;
 
     pub fn int(n: i64) -> Expr {
@@ -139,11 +141,11 @@ pub mod build {
         Expr::Array(items)
     }
 
-    pub fn bin(op: BinOp, left: Expr, right: Expr) -> Expr {
+    pub fn bin(op: BinOp, left: &Rc<Expr>, right: &Rc<Expr>) -> Expr {
         Expr::Binary {
             op,
-            left: Box::new(left),
-            right: Box::new(right),
+            left: Rc::clone(left),
+            right: Rc::clone(right),
         }
     }
 

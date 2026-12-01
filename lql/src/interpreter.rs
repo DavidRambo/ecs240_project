@@ -5,6 +5,7 @@ use miette::{Error, miette};
 use std::{
     collections::{HashMap, HashSet},
     fmt,
+    rc::Rc,
 };
 
 use crate::ast::CompOp;
@@ -138,65 +139,63 @@ impl<W: Write> Interpreter<W> {
 }
 
 trait Visitor<T> {
-    fn visit_stmt(&mut self, stmt: ast::Stmt) -> Result<T, miette::Error>;
-    fn visit_expr(&mut self, expr: ast::Expr) -> Result<T, miette::Error>;
+    fn visit_stmt(&mut self, stmt: &Rc<ast::Stmt>) -> Result<T, miette::Error>;
+    fn visit_expr(&mut self, expr: &Rc<ast::Expr>) -> Result<T, miette::Error>;
     fn visit_literal(&mut self, literal: ast::Literal) -> Result<LQLValue, miette::Error>;
     fn visit_var(&mut self, var: ast::Literal) -> Result<LQLValue, miette::Error>;
-    fn visit_binop(
-        &mut self,
-        op: ast::BinOp,
-        lhs: ast::Expr,
-        rhs: ast::Expr,
-    ) -> Result<T, miette::Error>;
     fn visit_comparison(
         &mut self,
         op: ast::CompOp,
-        lhs: ast::Expr,
-        rhs: ast::Expr,
+        lhs: &Rc<ast::Expr>,
+        rhs: &Rc<ast::Expr>,
     ) -> Result<T, miette::Error>;
     fn visit_mathop(
         &mut self,
         op: ast::MathOp,
-        lhs: ast::Expr,
-        rhs: ast::Expr,
+        lhs: &Rc<ast::Expr>,
+        rhs: &Rc<ast::Expr>,
     ) -> Result<T, miette::Error>;
 }
 
 impl Visitor<LQLValue> for Interpreter {
     // Returns true if the statement succeeds, otherwise false.
-    fn visit_stmt(&mut self, stmt: ast::Stmt) -> Result<LQLValue, miette::Error> {
+    fn visit_stmt(&mut self, stmt: &Rc<ast::Stmt>) -> Result<LQLValue, miette::Error> {
         todo!()
     }
 
-    fn visit_expr(&mut self, expr: ast::Expr) -> Result<LQLValue, miette::Error> {
-        match expr {
-            ast::Expr::Literal(literal) => self.visit_literal(literal),
-            ast::Expr::Array(exprs) => todo!(),
-            ast::Expr::Binary { op, left, right } => todo!(),
+    fn visit_expr(&mut self, expr: &Rc<ast::Expr>) -> Result<LQLValue, miette::Error> {
+        match &**expr {
+            ast::Expr::Literal(literal) => self.visit_literal(literal.clone()),
+            ast::Expr::Array(exprs) => todo!("Create an LQLValue::Array"),
+            ast::Expr::Binary { op, left, right } => match op {
+                ast::BinOp::CompOp(comp_op) => self.visit_comparison(*comp_op, &left, &right),
+                ast::BinOp::MathOp(math_op) => self.visit_mathop(*math_op, &left, &right),
+            },
             ast::Expr::Var(_) => todo!(),
         }
     }
 
     fn visit_literal(&mut self, literal: ast::Literal) -> Result<LQLValue, miette::Error> {
         match literal {
-            ast::Literal::Int(a) => Ok(LQLValue::Int(a)),
-            ast::Literal::Float(a) => Ok(LQLValue::Float(a)),
-            ast::Literal::Str(a) => Ok(LQLValue::Str(a)),
-            ast::Literal::Bool(a) => Ok(LQLValue::Bool(a)),
-        }
-    }
-
-    // Takes a binary operator and its two operands and dispatches to either a comparison or a
-    // math operation.
-    fn visit_binop(
-        &mut self,
-        op: ast::BinOp,
-        lhs: ast::Expr,
-        rhs: ast::Expr,
-    ) -> Result<LQLValue, miette::Error> {
-        match op {
-            ast::BinOp::CompOp(comp_op) => self.visit_comparison(comp_op, lhs, rhs),
-            ast::BinOp::MathOp(math_op) => self.visit_mathop(math_op, lhs, rhs),
+            ast::Literal::Int(a) => {
+                let n = self.writer.write(a.to_string().as_bytes());
+                Ok(LQLValue::Int(a))
+            }
+            ast::Literal::Float(a) => {
+                self.writer.write(a.to_string().as_bytes());
+                Ok(LQLValue::Float(a))
+            }
+            ast::Literal::Str(a) => {
+                self.writer.write(&a.as_bytes());
+                Ok(LQLValue::Str(a))
+            }
+            ast::Literal::Bool(a) => {
+                match a {
+                    true => self.writer.write(&"true".as_bytes()),
+                    false => self.writer.write(&"false".as_bytes()),
+                };
+                Ok(LQLValue::Bool(a))
+            }
         }
     }
 
@@ -205,8 +204,8 @@ impl Visitor<LQLValue> for Interpreter {
     fn visit_comparison(
         &mut self,
         op: ast::CompOp,
-        lhs: ast::Expr,
-        rhs: ast::Expr,
+        lhs: &Rc<ast::Expr>,
+        rhs: &Rc<ast::Expr>,
     ) -> Result<LQLValue, miette::Error> {
         let lhs = self.visit_expr(lhs)?;
 
@@ -236,7 +235,6 @@ impl Visitor<LQLValue> for Interpreter {
                 todo!("Need to implement PartialOrd for LQLValue")
             }
             (LQLValue::Float(a), LQLValue::Float(b)) => cmp_vals(&a, &b, op),
-            (LQLValue::Ident(a), LQLValue::Ident(b)) => cmp_vals(&a, &b, op),
             (LQLValue::Int(a), LQLValue::Int(b)) => cmp_vals(&a, &b, op),
             (LQLValue::Str(a), LQLValue::Str(b)) => cmp_vals(&a, &b, op),
             _ => {
@@ -252,8 +250,8 @@ impl Visitor<LQLValue> for Interpreter {
     fn visit_mathop(
         &mut self,
         op: ast::MathOp,
-        lhs: ast::Expr,
-        rhs: ast::Expr,
+        lhs: &Rc<ast::Expr>,
+        rhs: &Rc<ast::Expr>,
     ) -> Result<LQLValue, miette::Error> {
         let (lhs, rhs) = (self.visit_expr(lhs), self.visit_expr(rhs));
 
@@ -273,9 +271,9 @@ mod tests {
 
     #[test]
     pub fn test_lqlval_int() {
-        let prog = LQLProg::Expr(ast::Expr::Literal(ast::Literal::Int(42)));
+        let prog = Rc::new(LQLProg::Expr(Rc::new(Expr::Literal(ast::Literal::Int(42)))));
         let mut interp = Interpreter::new_tester();
-        let res = interp.eval(prog);
+        let res = interp.eval(&prog);
         assert!(res.is_ok());
         assert_eq!(42_u8, interp.writer[0]);
     }
