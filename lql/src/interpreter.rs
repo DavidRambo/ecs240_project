@@ -6,6 +6,7 @@ use std::{
     collections::{HashMap, HashSet},
     fmt,
     io::{Stdout, Write},
+    ops::{Add, Div, Mul, Sub},
     rc::Rc,
 };
 
@@ -56,13 +57,13 @@ impl fmt::Display for LQLValue {
         match self {
             LQLValue::Ok => write!(f, "Ok"),
             LQLValue::Array(values) => write!(f, "Array({:?})", values),
-            LQLValue::Bool(b) => write!(f, "Bool: {}", b),
-            LQLValue::Float(val) => write!(f, "Float: {}", val),
-            LQLValue::Int(val) => write!(f, "Int: {}", val),
-            LQLValue::Str(s) => write!(f, "String: {}", s),
+            LQLValue::Bool(b) => write!(f, "{}", b),
+            LQLValue::Float(val) => write!(f, "{val:?}"),
+            LQLValue::Int(val) => write!(f, "{val}"),
+            LQLValue::Str(s) => write!(f, "{}", s),
             LQLValue::Result(search_result) => write!(f, "Result: {:?}", search_result),
             LQLValue::Table(table) => write!(f, "Table: todo!(add a `name` field to Table)"),
-            LQLValue::Var(s) => write!(f, "Var: {}", s),
+            LQLValue::Var(s) => write!(f, "{}", s),
         }
     }
 }
@@ -74,6 +75,7 @@ impl LQLValue {
             (LQLValue::Array(_), LQLValue::Array(_)) => true,
             (LQLValue::Bool(_), LQLValue::Bool(_)) => true,
             (LQLValue::Float(_), LQLValue::Float(_)) => true,
+            (LQLValue::Int(_), LQLValue::Int(_)) => true,
             (LQLValue::Str(_), LQLValue::Str(_)) => true,
             (LQLValue::Result(_), LQLValue::Result(_)) => true,
             (LQLValue::Table(_), LQLValue::Table(_)) => true,
@@ -115,6 +117,17 @@ impl Interpreter<Vec<u8>> {
             writer: Vec::new(),
         }
     }
+
+    // Returns a str slice of the writer buffer.
+    pub fn get_output_str(&self) -> Result<&str, std::str::Utf8Error> {
+        std::str::from_utf8(&self.writer)
+    }
+
+    // Consumes the writer buffer and returns it as a Rust String.
+    pub fn get_output_string(&mut self) -> Result<String, std::str::Utf8Error> {
+        let bytes = std::mem::take(&mut self.writer);
+        String::from_utf8(bytes).map_err(|err| err.utf8_error())
+    }
 }
 
 impl<W: Write> Interpreter<W> {
@@ -130,16 +143,15 @@ impl<W: Write> Interpreter<W> {
     // and another for interpreting a line in the REPL.
 
     // Evaluates a concrete syntax tree, providing output and updating the runtime state.
-    pub fn eval(&mut self, prog: &Rc<ast::LQLProg>) -> Result<LQLValue, miette::Error> {
+    pub fn eval(&mut self, prog: &Rc<ast::LQLProg>) -> Result<(), miette::Error> {
         let res = match prog.as_ref() {
             ast::LQLProg::Expr(expr) => self.visit_expr(expr),
             ast::LQLProg::Stmt(stmt) => self.visit_stmt(stmt),
-        };
+        }?;
 
-        self.writer.write(&"\n".as_bytes());
-        self.writer.flush();
+        write!(self.writer, "{}\n", res);
 
-        res
+        Ok(())
     }
 }
 
@@ -182,25 +194,10 @@ impl<W: Write> Visitor<LQLValue> for Interpreter<W> {
 
     fn visit_literal(&mut self, literal: ast::Literal) -> Result<LQLValue, miette::Error> {
         match literal {
-            ast::Literal::Int(a) => {
-                let n = self.writer.write(a.to_string().as_bytes());
-                Ok(LQLValue::Int(a))
-            }
-            ast::Literal::Float(a) => {
-                self.writer.write(a.to_string().as_bytes());
-                Ok(LQLValue::Float(a))
-            }
-            ast::Literal::Str(a) => {
-                self.writer.write(&a.as_bytes());
-                Ok(LQLValue::Str(a))
-            }
-            ast::Literal::Bool(a) => {
-                match a {
-                    true => self.writer.write(&"true".as_bytes()),
-                    false => self.writer.write(&"false".as_bytes()),
-                };
-                Ok(LQLValue::Bool(a))
-            }
+            ast::Literal::Int(a) => Ok(LQLValue::Int(a)),
+            ast::Literal::Float(a) => Ok(LQLValue::Float(a)),
+            ast::Literal::Str(a) => Ok(LQLValue::Str(a)),
+            ast::Literal::Bool(a) => Ok(LQLValue::Bool(a)),
         }
     }
 
@@ -258,9 +255,22 @@ impl<W: Write> Visitor<LQLValue> for Interpreter<W> {
         lhs: &Rc<ast::Expr>,
         rhs: &Rc<ast::Expr>,
     ) -> Result<LQLValue, miette::Error> {
-        let (lhs, rhs) = (self.visit_expr(lhs), self.visit_expr(rhs));
+        let (lhs, rhs) = (self.visit_expr(lhs)?, self.visit_expr(rhs)?);
 
-        todo!()
+        // Operands need to be number types. If either one is a float, then create a float.
+        match (&lhs, &rhs) {
+            (LQLValue::Int(a), LQLValue::Int(b)) => eval_int_math(op, *a, *b),
+            (LQLValue::Int(a), LQLValue::Float(b)) => eval_float_math(op, *a as f64, *b),
+            (LQLValue::Float(a), LQLValue::Int(b)) => eval_float_math(op, *a, *b as f64),
+            (LQLValue::Float(a), LQLValue::Float(b)) => eval_float_math(op, *a, *b),
+            _ => {
+                return Err(miette!(
+                    "Cannot perform math operation on {} and {}",
+                    lhs,
+                    rhs
+                ));
+            }
+        }
     }
 
     fn visit_var(&mut self, var: ast::Literal) -> Result<LQLValue, miette::Error> {
@@ -268,9 +278,43 @@ impl<W: Write> Visitor<LQLValue> for Interpreter<W> {
     }
 }
 
+fn eval_int_math(op: ast::MathOp, a: i64, b: i64) -> Result<LQLValue, Error> {
+    let res = match op {
+        ast::MathOp::Add => a.wrapping_add(b),
+        ast::MathOp::Sub => a.wrapping_sub(b),
+        ast::MathOp::Div => {
+            if b == 0 {
+                return Err(miette!("Division by zero"));
+            } else {
+                a.wrapping_div(b)
+            }
+        }
+        ast::MathOp::Mul => a.wrapping_mul(b),
+    };
+
+    Ok(LQLValue::Int(res))
+}
+
+fn eval_float_math(op: ast::MathOp, a: f64, b: f64) -> Result<LQLValue, Error> {
+    let res = match op {
+        ast::MathOp::Add => a + b,
+        ast::MathOp::Sub => a - b,
+        ast::MathOp::Div => {
+            if b == 0.0 {
+                return Err(miette!("Division by zero"));
+            } else {
+                a / b
+            }
+        }
+        ast::MathOp::Mul => a * b,
+    };
+
+    Ok(LQLValue::Float(res))
+}
+
 #[cfg(test)]
 mod tests {
-    use crate::ast::{Expr, LQLProg};
+    use crate::ast::{BinOp, Expr, LQLProg};
 
     use super::*;
 
@@ -282,5 +326,72 @@ mod tests {
         assert!(res.is_ok());
         let expected = "42\n".as_bytes();
         assert!(&interp.writer.starts_with(&expected));
+    }
+
+    #[test]
+    pub fn test_lqlval_float() {
+        let prog = Rc::new(LQLProg::Expr(Rc::new(Expr::Literal(ast::Literal::Float(
+            4.2,
+        )))));
+        let mut interp = Interpreter::new_tester();
+        let res = interp.eval(&prog);
+        assert!(res.is_ok());
+        let expected = "4.2\n".as_bytes();
+        assert!(&interp.writer.starts_with(&expected));
+    }
+
+    #[test]
+    pub fn test_lqlval_string() {
+        let prog = Rc::new(LQLProg::Expr(Rc::new(Expr::Literal(ast::Literal::Str(
+            "42".to_string(),
+        )))));
+        let mut interp = Interpreter::new_tester();
+        let res = interp.eval(&prog);
+        assert!(res.is_ok());
+        let expected = "42\n".as_bytes();
+        assert!(&interp.writer.starts_with(&expected));
+    }
+
+    #[test]
+    pub fn test_add_int() {
+        let prog = Rc::new(LQLProg::Expr(Rc::new(Expr::Binary {
+            op: BinOp::MathOp(ast::MathOp::Add),
+            left: (Rc::new(Expr::Literal(ast::Literal::Int(42)))),
+            right: (Rc::new(Expr::Literal(ast::Literal::Int(42)))),
+        })));
+        let mut interp = Interpreter::new_tester();
+        let res = interp.eval(&prog);
+        assert!(res.is_ok());
+        let expected = "84\n".as_bytes();
+        assert!(&interp.writer.starts_with(&expected));
+    }
+
+    #[test]
+    pub fn test_sub_int_float() {
+        let prog = Rc::new(LQLProg::Expr(Rc::new(Expr::Binary {
+            op: BinOp::MathOp(ast::MathOp::Sub),
+            left: (Rc::new(Expr::Literal(ast::Literal::Int(42)))),
+            right: (Rc::new(Expr::Literal(ast::Literal::Float(2.0)))),
+        })));
+        let mut interp = Interpreter::new_tester();
+        assert!(interp.eval(&prog).is_ok());
+        assert_eq!("40.0\n", interp.get_output_str().unwrap());
+    }
+
+    #[test]
+    pub fn test_add_mul() {
+        // 2 + (2.0 * 3.5) = 9.0
+        let prog = Rc::new(LQLProg::Expr(Rc::new(Expr::Binary {
+            op: BinOp::MathOp(ast::MathOp::Add),
+            left: Rc::new(Expr::Literal(ast::Literal::Int(2))),
+            right: Rc::new(Expr::Binary {
+                op: BinOp::MathOp(ast::MathOp::Mul),
+                left: Rc::new(Expr::Literal(ast::Literal::Float(2.0))),
+                right: Rc::new(Expr::Literal(ast::Literal::Float(3.5))),
+            }),
+        })));
+        let mut interp = Interpreter::new_tester();
+        assert!(interp.eval(&prog).is_ok());
+        assert_eq!("9.0\n", interp.get_output_str().unwrap());
     }
 }
