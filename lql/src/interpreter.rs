@@ -88,6 +88,7 @@ pub struct Interpreter<W: Write> {
     // Records variable names and their corresponding values separately.
     // This is more efficient than using a HashMap.
     // Get a variable's index into vals with vars.get_index_of()
+    db: db::Db,
     vars: IndexSet<String>,
     vals: Vec<Option<LQLValue>>,
     writer: W,
@@ -96,6 +97,7 @@ pub struct Interpreter<W: Write> {
 impl Interpreter<Stdout> {
     pub fn new() -> Self {
         Interpreter {
+            db: db::Db::new(),
             vars: IndexSet::new(),
             vals: Vec::new(),
             writer: std::io::stdout(),
@@ -110,8 +112,15 @@ impl Default for Interpreter<Stdout> {
 }
 
 impl Interpreter<Vec<u8>> {
-    pub fn new_tester() -> Self {
+    pub fn new_tester(input_db: Option<db::Db>) -> Self {
         Interpreter {
+            db: {
+                if let Some(new_db) = input_db {
+                    new_db
+                } else {
+                    db::Db::new()
+                }
+            },
             vars: IndexSet::new(),
             vals: Vec::new(),
             writer: Vec::new(),
@@ -231,10 +240,51 @@ impl<W: Write> Visitor<LQLValue> for Interpreter<W> {
 
         let rhs = self.visit_expr(rhs)?;
 
-        // TODO: This would probably be better if I were to impl PartialOrd for LQLValue instead.
         if (match (&lhs, &rhs) {
             (LQLValue::Array(a), LQLValue::Array(b)) => {
-                todo!("Need to implement PartialOrd for LQLValue")
+                if matches!(op, ast::CompOp::Eq) {
+                    for (aval, bval) in a.as_ref().iter().zip(b.as_ref()) {
+                        let cmp_res = match (aval, bval) {
+                            (ast::Literal::Bool(a), ast::Literal::Bool(b)) => cmp_vals(&a, &b, op),
+                            (ast::Literal::Float(a), ast::Literal::Float(b)) => {
+                                cmp_vals(&a, &b, op)
+                            }
+                            (ast::Literal::Int(a), ast::Literal::Int(b)) => cmp_vals(&a, &b, op),
+                            (ast::Literal::Str(a), ast::Literal::Str(b)) => cmp_vals(&a, &b, op),
+                            _ => {
+                                return Err(miette!(
+                                    "Arrays only support equality comparison between literals."
+                                ));
+                            }
+                        };
+                        if !cmp_res {
+                            return Ok(LQLValue::Bool(false));
+                        }
+                    }
+                    true
+                } else if matches!(op, ast::CompOp::Ne) {
+                    for (aval, bval) in a.as_ref().iter().zip(b.as_ref()) {
+                        let cmp_res = match (aval, bval) {
+                            (ast::Literal::Bool(a), ast::Literal::Bool(b)) => cmp_vals(&a, &b, op),
+                            (ast::Literal::Float(a), ast::Literal::Float(b)) => {
+                                cmp_vals(&a, &b, op)
+                            }
+                            (ast::Literal::Int(a), ast::Literal::Int(b)) => cmp_vals(&a, &b, op),
+                            (ast::Literal::Str(a), ast::Literal::Str(b)) => cmp_vals(&a, &b, op),
+                            _ => {
+                                return Err(miette!(
+                                    "Arrays only support equality comparisons between literals."
+                                ));
+                            }
+                        };
+                        if cmp_res {
+                            return Ok(LQLValue::Bool(false));
+                        }
+                    }
+                    true
+                } else {
+                    return Err(miette!("Arrays only support equality comparison"));
+                }
             }
             (LQLValue::Float(a), LQLValue::Float(b)) => cmp_vals(&a, &b, op),
             (LQLValue::Int(a), LQLValue::Int(b)) => cmp_vals(&a, &b, op),
@@ -321,7 +371,7 @@ mod tests {
     #[test]
     pub fn test_lqlval_int() {
         let prog = Rc::new(LQLProg::Expr(Rc::new(Expr::Literal(ast::Literal::Int(42)))));
-        let mut interp = Interpreter::new_tester();
+        let mut interp = Interpreter::new_tester(None);
         let res = interp.eval(&prog);
         assert!(res.is_ok());
         let expected = "42\n".as_bytes();
@@ -333,7 +383,7 @@ mod tests {
         let prog = Rc::new(LQLProg::Expr(Rc::new(Expr::Literal(ast::Literal::Float(
             4.2,
         )))));
-        let mut interp = Interpreter::new_tester();
+        let mut interp = Interpreter::new_tester(None);
         let res = interp.eval(&prog);
         assert!(res.is_ok());
         let expected = "4.2\n".as_bytes();
@@ -345,7 +395,7 @@ mod tests {
         let prog = Rc::new(LQLProg::Expr(Rc::new(Expr::Literal(ast::Literal::Str(
             "42".to_string(),
         )))));
-        let mut interp = Interpreter::new_tester();
+        let mut interp = Interpreter::new_tester(None);
         let res = interp.eval(&prog);
         assert!(res.is_ok());
         let expected = "42\n".as_bytes();
@@ -359,7 +409,7 @@ mod tests {
             left: (Rc::new(Expr::Literal(ast::Literal::Int(42)))),
             right: (Rc::new(Expr::Literal(ast::Literal::Int(42)))),
         })));
-        let mut interp = Interpreter::new_tester();
+        let mut interp = Interpreter::new_tester(None);
         let res = interp.eval(&prog);
         assert!(res.is_ok());
         let expected = "84\n".as_bytes();
@@ -373,7 +423,7 @@ mod tests {
             left: (Rc::new(Expr::Literal(ast::Literal::Int(42)))),
             right: (Rc::new(Expr::Literal(ast::Literal::Float(2.0)))),
         })));
-        let mut interp = Interpreter::new_tester();
+        let mut interp = Interpreter::new_tester(None);
         assert!(interp.eval(&prog).is_ok());
         assert_eq!("40.0\n", interp.get_output_str().unwrap());
     }
@@ -390,8 +440,35 @@ mod tests {
                 right: Rc::new(Expr::Literal(ast::Literal::Float(3.5))),
             }),
         })));
-        let mut interp = Interpreter::new_tester();
+        let mut interp = Interpreter::new_tester(None);
         assert!(interp.eval(&prog).is_ok());
         assert_eq!("9.0\n", interp.get_output_str().unwrap());
+    }
+
+    #[test]
+    pub fn test_array_eq() {
+        // [1, 2, 3] == [1, 2, 3]
+        let prog = Rc::new(LQLProg::Expr(Rc::new(Expr::Binary {
+            op: BinOp::MathOp(ast::MathOp::Sub),
+            left: (Rc::new(Expr::Array(
+                vec![
+                    ast::Literal::Int(1),
+                    ast::Literal::Int(2),
+                    ast::Literal::Int(3),
+                ]
+                .into(),
+            ))),
+            right: (Rc::new(Expr::Array(
+                vec![
+                    ast::Literal::Int(1),
+                    ast::Literal::Int(2),
+                    ast::Literal::Int(3),
+                ]
+                .into(),
+            ))),
+        })));
+        let mut interp = Interpreter::new_tester(None);
+        assert!(interp.eval(&prog).is_ok());
+        assert_eq!("true\n", interp.get_output_str().unwrap());
     }
 }
