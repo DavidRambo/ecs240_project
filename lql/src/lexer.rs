@@ -31,6 +31,8 @@ pub enum TokenType<'src> {
     NotEqual,         // !=
     EqualEqual,       // ==
     Bang,             // !
+    And,              // &&
+    Or,               // ||
 
     // Data Types
     String(&'src str), // "..."
@@ -150,6 +152,8 @@ impl<'src> Lexer<'src> {
             '<' => self.scan_for_equal(TokenType::LAng, TokenType::LessThanEqual),
             '>' => self.scan_for_equal(TokenType::RAng, TokenType::GreaterThanEqual),
             '!' => self.scan_for_equal(TokenType::Bang, TokenType::NotEqual),
+            '&' => self.scan_for_amp(),
+            '|' => self.scan_for_pipe(),
 
             // Multi-character tokens
             '0'..='9' => self.scan_number(), // Integer or float
@@ -158,7 +162,6 @@ impl<'src> Lexer<'src> {
             'a'..='z' | 'A'..='Z' | '_' => self.scan_ident(), // Identifier(&str)
 
             _ => {
-                eprintln!("Current offset: {}", self.offset);
                 return Err(LexerError {
                     src: NamedSource::new("LQL script", Arc::clone(self.input)),
                     err_span: SourceSpan::from(self.offset),
@@ -167,6 +170,15 @@ impl<'src> Lexer<'src> {
                 .into());
             }
         };
+
+        if matches!(token_type, TokenType::Err) {
+            return Err(LexerError {
+                src: NamedSource::new("LQL script", Arc::clone(self.input)),
+                err_span: SourceSpan::from(self.offset),
+                message: Some("Error: invalid character".to_string()),
+            }
+            .into());
+        }
 
         // Check Identifier for keywords
         let token_type = if let TokenType::Identifier(literal) = token_type {
@@ -211,6 +223,34 @@ impl<'src> Lexer<'src> {
             if_yes
         } else {
             curr_token_type
+        }
+    }
+
+    fn scan_for_amp(&mut self) -> TokenType<'src> {
+        if let Some((_, '&')) = self.iter.peek() {
+            self.scan_source(); // Consume second character.
+            TokenType::And
+        } else {
+            self.error = Some(LexerError {
+                src: NamedSource::new("LQL script", Arc::clone(self.input)),
+                err_span: SourceSpan::from(self.offset..self.offset),
+                message: Some("Error: invalid character".to_string()),
+            });
+            TokenType::Err
+        }
+    }
+
+    fn scan_for_pipe(&mut self) -> TokenType<'src> {
+        if let Some((_, '|')) = self.iter.peek() {
+            self.scan_source(); // Consume second character.
+            TokenType::Or
+        } else {
+            self.error = Some(LexerError {
+                src: NamedSource::new("LQL script", Arc::clone(self.input)),
+                err_span: SourceSpan::from(self.offset..self.offset),
+                message: Some("Error: invalid character".to_string()),
+            });
+            TokenType::Err
         }
     }
 
@@ -636,7 +676,7 @@ mod tests {
     }
 
     #[test]
-    pub fn test_search_statement() {
+    pub fn test_search_statement_cstyle() {
         let input = Arc::from("results = Search(table, id > 10);");
         let mut lex = Lexer::new(&input);
 
@@ -656,5 +696,63 @@ mod tests {
         ];
 
         assert_eq!(expected, lex.tokenize());
+    }
+
+    #[test]
+    pub fn test_ampamp() {
+        let input = Arc::from("x && y");
+        let mut lex = Lexer::new(&input);
+
+        #[rustfmt::skip]
+        let expected = vec![
+            Token { token: TokenType::Identifier("x"), offset: 0},
+            Token { token: TokenType::And, offset: 2},
+            Token { token: TokenType::Identifier("y"), offset: 5},
+        ];
+
+        assert_eq!(expected, lex.tokenize());
+    }
+
+    #[test]
+    pub fn test_pipepipe() {
+        let input = Arc::from("x || y");
+        let mut lex = Lexer::new(&input);
+
+        #[rustfmt::skip]
+        let expected = vec![
+            Token { token: TokenType::Identifier("x"), offset: 0},
+            Token { token: TokenType::Or, offset: 2},
+            Token { token: TokenType::Identifier("y"), offset: 5},
+        ];
+
+        assert_eq!(expected, lex.tokenize());
+    }
+
+    #[test]
+    pub fn test_amp_err() {
+        let input = Arc::from("x & y");
+        let mut lex = Lexer::new(&input);
+        assert_eq!(
+            Token {
+                token: TokenType::Identifier("x"),
+                offset: 0
+            },
+            lex.next_token().unwrap()
+        );
+        assert!(lex.next_token().is_err());
+    }
+
+    #[test]
+    pub fn test_pipe_err() {
+        let input = Arc::from("x | y");
+        let mut lex = Lexer::new(&input);
+        assert_eq!(
+            Token {
+                token: TokenType::Identifier("x"),
+                offset: 0
+            },
+            lex.next_token().unwrap()
+        );
+        assert!(lex.next_token().is_err());
     }
 }

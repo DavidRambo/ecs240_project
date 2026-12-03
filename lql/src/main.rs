@@ -16,6 +16,5 @@ fn main() -> Result<(), Error> {
     let prog = Rc::new(LQLProg::Expr(Rc::new(Expr::Literal(ast::Literal::Int(42)))));
     let mut interp = Interpreter::new();
     let _ = interp.eval(&prog);
-
     Ok(())
 }
