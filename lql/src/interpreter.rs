@@ -21,7 +21,6 @@ enum LQLVarType {
     Float,
     Integer,
     String,
-    Result,
     Table,
 }
 
@@ -35,7 +34,6 @@ pub enum LQLValue {
     Var(String),
     Int(i64),
     Str(String),
-    Result(db::SearchResult),
     Table(db::Table),
 }
 
@@ -61,7 +59,6 @@ impl fmt::Display for LQLValue {
             LQLValue::Float(val) => write!(f, "{val:?}"),
             LQLValue::Int(val) => write!(f, "{val}"),
             LQLValue::Str(s) => write!(f, "{}", s),
-            LQLValue::Result(search_result) => write!(f, "Result: {:?}", search_result),
             LQLValue::Table(table) => write!(f, "Table: todo!(add a `name` field to Table)"),
             LQLValue::Var(s) => write!(f, "{}", s),
         }
@@ -77,7 +74,6 @@ impl LQLValue {
             (LQLValue::Float(_), LQLValue::Float(_)) => true,
             (LQLValue::Int(_), LQLValue::Int(_)) => true,
             (LQLValue::Str(_), LQLValue::Str(_)) => true,
-            (LQLValue::Result(_), LQLValue::Result(_)) => true,
             (LQLValue::Table(_), LQLValue::Table(_)) => true,
             _ => false,
         }
