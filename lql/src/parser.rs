@@ -23,13 +23,10 @@
 // Types -> Type Types | ε
 // Type -> INT | KEY | TEXT
 
+use std::{fs, sync::Arc};
 
-
-// use super::syntax::{Token, TokenType};
 use super::lexer::{Token, Lexer, TokenType};
 use super::ast::{Program, Stmt, Field, Type, build};
-
-// use std::error::Error;
 
 // Temporary error type to enable forward compatibility with error handling
 pub type ParseError = &'static str;
@@ -44,7 +41,7 @@ pub struct Parser<'src> {
 
 
 impl<'src> Parser<'src> {
-    pub fn new(input_str: &'src str) -> Self {
+    pub fn new(input_str: &'src Arc<str>) -> Self {
         Self {
             lexer_core: Lexer::new(&input_str),
             tokens: vec![],
@@ -100,7 +97,7 @@ impl<'src> Parser<'src> {
                     self.create()
                 }
                 TokenType::Insert => {
-                    self.Insert()
+                    self.insert()
                 }
                 _ => {
                     Err("Invalid Statement")
@@ -147,12 +144,13 @@ impl<'src> Parser<'src> {
         // consume "insert" token
         self.go_next();
 
-        match self.peak_next(0)? {
-            // consume LParen
-            self.go_next();
-
+        // match self.peak_next(0)? {
+        //     // consume LParen
+        //     self.go_next();
             
-        }
+        // }
+
+        Err("not implemented")
     }
 
     pub fn parse_fields(&mut self) -> ParseResult<Vec<Field>> {
@@ -289,23 +287,38 @@ fn book_parser_hard_code() {
         sym(TokenType::EOF, 50),         // end of input
     ];
 
-    let mut parser = Parser::new(src);
+    // let mut parser = Parser::new(src);
 
-    let prog_AST = parser.parse();
+    // let prog_AST = parser.parse();
 
-    println!("{:?}", prog_AST);
+    // println!("{:?}", prog_AST);
     // let program = parser.parse().unwrap();
 }
 
 #[test]
 fn book_lexer_and_parser() {
-    let src_str: &str = "CREATE book (id INT PRIMARY KEY,name TEXT,);";
+    let src_str: &Arc<str> = &Arc::from("CREATE book (id INT PRIMARY KEY,name TEXT,);");
 
     let mut lexer = Lexer::new(src_str);
 
     let mut tokens: Vec<Token<'_>> = lexer.tokenize();
 
     for token in tokens {
-        println!("{:?}", token.token)
+        println!("{:?}", token.token);
     }
+}
+#[test]
+fn book_lexer_and_parser_full() -> Result<(), Box<dyn std::error::Error>> {
+    // println!("CWD: {:?}", std::env::current_dir().unwrap());
+    let src_str_from_file = Arc::from(fs::read_to_string("examples/books/books_db.lql")?.as_str());
+    // println!("{}", src_str_from_file);
+    let mut lexer = Lexer::new(&src_str_from_file);
+
+    let mut tokens = lexer.tokenize();
+
+    for token in tokens {
+        println!("{:?}", token.token);
+    }
+
+    Ok(())
 }

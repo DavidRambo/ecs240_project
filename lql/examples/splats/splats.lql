@@ -1,0 +1,54 @@
+CREATE camera (
+    id INT PRIMARY KEY,
+);
+
+CREATE camera_parameters (
+    id INT PRIMARY KEY,
+
+    focal_length FLOAT,
+
+    FOREIGN KEY camera_id REF book(id),
+);
+
+CREATE image (
+    id INT PRIMARY KEY,
+
+    xyz ARRAY,
+    
+    resolution_x INT,
+    resolution_y INT,
+
+    FOREIGN KEY camera_id REF book(id),
+);
+
+# Should work on 
+INSERT camera (id) VALUES (
+    (0), 
+    (1), 
+    (2),
+);
+
+INSERT camera_parameters (id, focal_length, camera_id) VALUES (
+    (0, 12, 0)
+    (1, 18, 1)
+    (2, 35, 2)
+);
+
+// introducing array value insertion
+INSERT image (id, xyz, resolution_x, resolution_y, camera_id) VALUES (
+    (0, [1, 1, 1], 1080, 1920, 0)
+    (1, [1, 1, 1], 1080, 1920, 0)
+    (2, [1, 1, 1], 1080, 1920, 1) 
+    (3, [1, 1, 2], 1080, 1920, 1)
+    (4, [1, 1, 3], 1080, 1920, 1)
+    (5, [1, 1, 4], 1080, 1920, 1)
+    (6, [1, 2, 2], 1080, 1920, 2)
+    (7, [1, 3, 2], 1080, 1920, 2)
+    (8, [1, 4, 2], 1080, 1920, 2)
+)
+
+INT wide_angle = 20;
+
+INDEX(type="graph", name="wide_angle_index", from="image", to="camera_parameters" from_constraint=(camera_id == 1 || camera_id == 2), to_constraint=(focal_length > wide_angle));
+
+ARRAY some_wide_angles = SELECT(table="image", index="wide_angle_index", return_count=3)
