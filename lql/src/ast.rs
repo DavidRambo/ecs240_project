@@ -66,7 +66,7 @@ pub struct Field {
 pub enum Expr {
     Literal(Literal),
     Var(String),
-    Array(Vec<Literal>),
+    Array(Vec<Rc<Expr>>),
     Binary {
         op: BinOp,
         left: Rc<Expr>,
@@ -137,7 +137,7 @@ pub mod build {
         Expr::Var(name.to_string())
     }
 
-    pub fn array(items: Vec<Literal>) -> Expr {
+    pub fn array(items: Vec<Rc<Expr>>) -> Expr {
         Expr::Array(items)
     }
 
