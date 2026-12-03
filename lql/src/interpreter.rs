@@ -31,10 +31,11 @@ pub enum LQLValue {
     Array(Vec<Rc<LQLValue>>),
     Bool(bool),
     Float(f64),
-    Var(String),
     Int(i64),
+    // TODO: switch String out for &'src str
+    Var(String),
     Str(String),
-    Table(db::Table),
+    Table(String),
 }
 
 // Helper function for Interpreter's visit_comparison()
@@ -86,7 +87,7 @@ pub struct Interpreter<W: Write> {
     // Get a variable's index into vals with vars.get_index_of()
     db: db::Db,
     vars: IndexSet<String>,
-    vals: Vec<Option<LQLValue>>,
+    vals: Vec<Option<Rc<LQLValue>>>,
     writer: W,
 }
 
@@ -143,9 +144,6 @@ impl<W: Write> Interpreter<W> {
         }
         Ok(())
     }
-    // NOTE: Is there a good reason to have execute() separate from eval()?
-    // The idea behind it is to have one entrypoint for interpreting a script,
-    // and another for interpreting a line in the REPL.
 
     // Evaluates a concrete syntax tree, providing output and updating the runtime state.
     pub fn eval(&mut self, prog: &Rc<ast::LQLProg>) -> Result<(), miette::Error> {
@@ -161,32 +159,32 @@ impl<W: Write> Interpreter<W> {
 }
 
 trait Visitor<T> {
-    fn visit_stmt(&mut self, stmt: &Rc<ast::Stmt>) -> Result<T, miette::Error>;
-    fn visit_expr(&mut self, expr: &Rc<ast::Expr>) -> Result<T, miette::Error>;
-    fn visit_array(&mut self, arr: &Rc<ast::Expr>) -> Result<T, miette::Error>;
-    fn visit_literal(&mut self, literal: ast::Literal) -> Result<LQLValue, miette::Error>;
-    fn visit_var(&mut self, var: ast::Literal) -> Result<LQLValue, miette::Error>;
+    fn visit_stmt(&mut self, stmt: &Rc<ast::Stmt>) -> Result<Rc<T>, miette::Error>;
+    fn visit_expr(&mut self, expr: &Rc<ast::Expr>) -> Result<Rc<T>, miette::Error>;
+    fn visit_array(&mut self, arr: &Rc<ast::Expr>) -> Result<Rc<T>, miette::Error>;
+    fn visit_literal(&mut self, literal: ast::Literal) -> Result<Rc<T>, miette::Error>;
+    fn visit_var(&mut self, name: &str) -> Result<Rc<T>, miette::Error>;
     fn visit_comparison(
         &mut self,
         op: ast::CompOp,
         lhs: &Rc<ast::Expr>,
         rhs: &Rc<ast::Expr>,
-    ) -> Result<T, miette::Error>;
+    ) -> Result<Rc<T>, miette::Error>;
     fn visit_mathop(
         &mut self,
         op: ast::MathOp,
         lhs: &Rc<ast::Expr>,
         rhs: &Rc<ast::Expr>,
-    ) -> Result<T, miette::Error>;
+    ) -> Result<Rc<T>, miette::Error>;
 }
 
 impl<W: Write> Visitor<LQLValue> for Interpreter<W> {
     // Returns true if the statement succeeds, otherwise false.
-    fn visit_stmt(&mut self, stmt: &Rc<ast::Stmt>) -> Result<LQLValue, miette::Error> {
+    fn visit_stmt(&mut self, stmt: &Rc<ast::Stmt>) -> Result<Rc<LQLValue>, miette::Error> {
         todo!()
     }
 
-    fn visit_expr(&mut self, expr: &Rc<ast::Expr>) -> Result<LQLValue, miette::Error> {
+    fn visit_expr(&mut self, expr: &Rc<ast::Expr>) -> Result<Rc<LQLValue>, miette::Error> {
         match expr.as_ref() {
             ast::Expr::Literal(literal) => self.visit_literal(literal.clone()),
             ast::Expr::Array(vec_of_items) => {
@@ -196,22 +194,22 @@ impl<W: Write> Visitor<LQLValue> for Interpreter<W> {
                     inner_vec.push(lqlval.into());
                 }
                 let lql_arr = LQLValue::Array(inner_vec);
-                Ok(lql_arr)
+                Ok(Rc::new(lql_arr))
             }
             ast::Expr::Binary { op, left, right } => match op {
                 ast::BinOp::CompOp(comp_op) => self.visit_comparison(*comp_op, left, right),
                 ast::BinOp::MathOp(math_op) => self.visit_mathop(*math_op, left, right),
             },
-            ast::Expr::Var(_) => todo!(),
+            ast::Expr::Var(name) => self.visit_var(name),
         }
     }
 
-    fn visit_literal(&mut self, literal: ast::Literal) -> Result<LQLValue, miette::Error> {
+    fn visit_literal(&mut self, literal: ast::Literal) -> Result<Rc<LQLValue>, miette::Error> {
         match literal {
-            ast::Literal::Int(a) => Ok(LQLValue::Int(a)),
-            ast::Literal::Float(a) => Ok(LQLValue::Float(a)),
-            ast::Literal::Str(a) => Ok(LQLValue::Str(a)),
-            ast::Literal::Bool(a) => Ok(LQLValue::Bool(a)),
+            ast::Literal::Int(a) => Ok(Rc::new(LQLValue::Int(a))),
+            ast::Literal::Float(a) => Ok(Rc::new(LQLValue::Float(a))),
+            ast::Literal::Str(a) => Ok(Rc::new(LQLValue::Str(a))),
+            ast::Literal::Bool(a) => Ok(Rc::new(LQLValue::Bool(a))),
         }
     }
 
@@ -222,21 +220,21 @@ impl<W: Write> Visitor<LQLValue> for Interpreter<W> {
         op: ast::CompOp,
         lhs: &Rc<ast::Expr>,
         rhs: &Rc<ast::Expr>,
-    ) -> Result<LQLValue, miette::Error> {
+    ) -> Result<Rc<LQLValue>, miette::Error> {
         let lhs = self.visit_expr(lhs)?;
 
         // Check that lhs is bool, then if op is AND and lhs is false, or
         // if op is OR and lhs is true, short-circuit return.
-        if let LQLValue::Bool(b) = lhs {
+        if let LQLValue::Bool(b) = lhs.as_ref() {
             match op {
                 CompOp::And => {
                     if !b {
-                        return Ok(LQLValue::Bool(false));
+                        return Ok(Rc::new(LQLValue::Bool(false)));
                     }
                 }
                 CompOp::Or => {
-                    if b {
-                        return Ok(LQLValue::Bool(true));
+                    if *b {
+                        return Ok(Rc::new(LQLValue::Bool(true)));
                     }
                 }
                 _ => (),
@@ -245,7 +243,7 @@ impl<W: Write> Visitor<LQLValue> for Interpreter<W> {
 
         let rhs = self.visit_expr(rhs)?;
 
-        if (match (&lhs, &rhs) {
+        if (match (&lhs.as_ref(), &rhs.as_ref()) {
             (LQLValue::Array(a), LQLValue::Array(b)) => {
                 if matches!(op, ast::CompOp::Eq) {
                     for (aval, bval) in a.iter().zip(b) {
@@ -261,7 +259,7 @@ impl<W: Write> Visitor<LQLValue> for Interpreter<W> {
                             }
                         };
                         if !cmp_res {
-                            return Ok(LQLValue::Bool(false));
+                            return Ok(Rc::new(LQLValue::Bool(false)));
                         }
                     }
                     true
@@ -279,7 +277,7 @@ impl<W: Write> Visitor<LQLValue> for Interpreter<W> {
                             }
                         };
                         if cmp_res {
-                            return Ok(LQLValue::Bool(false));
+                            return Ok(Rc::new(LQLValue::Bool(false)));
                         }
                     }
                     true
@@ -294,9 +292,9 @@ impl<W: Write> Visitor<LQLValue> for Interpreter<W> {
                 return Err(miette!("Cannot compare {} to {}", lhs, rhs));
             }
         }) {
-            Ok(LQLValue::Bool(true))
+            Ok(Rc::new(LQLValue::Bool(true)))
         } else {
-            Ok(LQLValue::Bool(false))
+            Ok(Rc::new(LQLValue::Bool(false)))
         }
     }
 
@@ -305,11 +303,11 @@ impl<W: Write> Visitor<LQLValue> for Interpreter<W> {
         op: ast::MathOp,
         lhs: &Rc<ast::Expr>,
         rhs: &Rc<ast::Expr>,
-    ) -> Result<LQLValue, miette::Error> {
+    ) -> Result<Rc<LQLValue>, miette::Error> {
         let (lhs, rhs) = (self.visit_expr(lhs)?, self.visit_expr(rhs)?);
 
         // Operands need to be number types. If either one is a float, then create a float.
-        match (&lhs, &rhs) {
+        match (&lhs.as_ref(), &rhs.as_ref()) {
             (LQLValue::Int(a), LQLValue::Int(b)) => eval_int_math(op, *a, *b),
             (LQLValue::Int(a), LQLValue::Float(b)) => eval_float_math(op, *a as f64, *b),
             (LQLValue::Float(a), LQLValue::Int(b)) => eval_float_math(op, *a, *b as f64),
@@ -324,23 +322,47 @@ impl<W: Write> Visitor<LQLValue> for Interpreter<W> {
         }
     }
 
-    fn visit_var(&mut self, var: ast::Literal) -> Result<LQLValue, miette::Error> {
-        todo!()
+    // Called when an ast::Expr is the Var(String) variant, where the contained
+    // String is a variable's name. The Interpreter stores variable names in an
+    // IndexSet and their corresponding values in a Vec<Option<LQLValue>>.
+    fn visit_var(&mut self, name: &str) -> Result<Rc<LQLValue>, miette::Error> {
+        // First, try to get the index for the named variable.
+        let Some(idx) = self.vars.get_index_of(name) else {
+            return Err(miette!("No variable '{}' exists", name));
+        };
+
+        // Now try to get its value.
+        let Some(Some(val)) = self.vals.get(idx) else {
+            return Err(miette!("The variable '{}' has not been initialized", name));
+        };
+
+        Ok(Rc::clone(val))
     }
 
-    fn visit_array(&mut self, arr: &Rc<ast::Expr>) -> Result<LQLValue, miette::Error> {
+    fn visit_array(&mut self, arr: &Rc<ast::Expr>) -> Result<Rc<LQLValue>, miette::Error> {
         match arr.as_ref() {
-            ast::Expr::Array(literals) => {
-                todo!(
-                    "So... it does not make sense to me to wrap every single item in an array as an LQLValue."
-                )
+            ast::Expr::Array(nodes) => {
+                let mut items: Vec<Rc<LQLValue>> = Vec::new();
+
+                for node in nodes {
+                    // NOTE: Arrays containing variables will have those variable evaluated.
+                    // In other words, if z = [x, y], and x := 1 and y := 2, then z := [1, 2].
+                    // If z = [x, y] and either x or y are uninitialized, then error.
+                    // We don’t have a tuple type, so it doesn’t make sense to preserve
+                    // variables as references in arrays, since there would be no way to
+                    // access them, and we wouldn’t want to insert runtime variables into a
+                    // database.
+                    items.push(self.visit_expr(node)?);
+                }
+
+                Ok(Rc::new(LQLValue::Array(items)))
             }
             _ => unreachable!("visit_array() should only ever be called on an ast::Expr::Array"),
         }
     }
 }
 
-fn eval_int_math(op: ast::MathOp, a: i64, b: i64) -> Result<LQLValue, Error> {
+fn eval_int_math(op: ast::MathOp, a: i64, b: i64) -> Result<Rc<LQLValue>, Error> {
     let res = match op {
         ast::MathOp::Add => a.wrapping_add(b),
         ast::MathOp::Sub => a.wrapping_sub(b),
@@ -354,10 +376,10 @@ fn eval_int_math(op: ast::MathOp, a: i64, b: i64) -> Result<LQLValue, Error> {
         ast::MathOp::Mul => a.wrapping_mul(b),
     };
 
-    Ok(LQLValue::Int(res))
+    Ok(Rc::new(LQLValue::Int(res)))
 }
 
-fn eval_float_math(op: ast::MathOp, a: f64, b: f64) -> Result<LQLValue, Error> {
+fn eval_float_math(op: ast::MathOp, a: f64, b: f64) -> Result<Rc<LQLValue>, Error> {
     let res = match op {
         ast::MathOp::Add => a + b,
         ast::MathOp::Sub => a - b,
@@ -371,7 +393,7 @@ fn eval_float_math(op: ast::MathOp, a: f64, b: f64) -> Result<LQLValue, Error> {
         ast::MathOp::Mul => a * b,
     };
 
-    Ok(LQLValue::Float(res))
+    Ok(Rc::new(LQLValue::Float(res)))
 }
 
 #[cfg(test)]
