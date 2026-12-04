@@ -23,16 +23,17 @@ pub enum TokenType<'src> {
     Slash,     // /
     Period,    // .
 
-    LAng,             // <
-    RAng,             // >
-    LessThanEqual,    // <=
-    GreaterThanEqual, // >=
-    Equal,            // =
-    NotEqual,         // !=
-    EqualEqual,       // ==
-    Bang,             // !
-    And,              // &&
-    Or,               // ||
+    LAng,               // <
+    RAng,               // >
+    LessThanEqual,      // <=
+    GreaterThanEqual,   // >=
+    Equal,              // =
+    NotEqual,           // !=
+    EqualEqual,         // ==
+    Bang,               // !
+    And,                // &&
+    Or,                 // ||
+    Comment(&'src str), // # ...
 
     // Data Types
     String(&'src str), // "..."
@@ -154,6 +155,7 @@ impl<'src> Lexer<'src> {
             '!' => self.scan_for_equal(TokenType::Bang, TokenType::NotEqual),
             '&' => self.scan_for_amp(),
             '|' => self.scan_for_pipe(),
+            '#' => self.scan_for_comment(),
 
             // Multi-character tokens
             '0'..='9' => self.scan_number(), // Integer or float
@@ -252,6 +254,19 @@ impl<'src> Lexer<'src> {
             });
             TokenType::Err
         }
+    }
+
+    fn scan_for_comment(&mut self) -> TokenType<'src> {
+        // Scan source until reaching a \n or EOF.
+        let start = self.offset; // First character is the `#`.
+
+        while let Some((_, ch)) = self.iter.peek() {
+            if *ch == '\n' {
+                break;
+            }
+            self.scan_source();
+        }
+        TokenType::Comment(&self.input[start..self.offset + 1])
     }
 
     // Returns a Vec of all the tokens in the input source file.
@@ -754,5 +769,43 @@ mod tests {
             lex.next_token().unwrap()
         );
         assert!(lex.next_token().is_err());
+    }
+
+    #[test]
+    pub fn test_comment_newline() {
+        let input = Arc::from("# Set x to 13\nx = 13;");
+        let mut lex = Lexer::new(&input);
+        assert_eq!(
+            Token {
+                token: TokenType::Comment("# Set x to 13"),
+                offset: 0,
+            },
+            lex.next_token().unwrap()
+        );
+        assert_eq!(
+            Token {
+                token: TokenType::Identifier("x"),
+                offset: 14,
+            },
+            lex.next_token().unwrap()
+        );
+    }
+
+    #[test]
+    pub fn test_comment_eof() {
+        let input = Arc::from("x = 13;\n# Set x to 13");
+        let mut lex = Lexer::new(&input);
+        #[rustfmt::skip]
+        let expected = vec![
+            Token { token: TokenType::Identifier("x"), offset: 0},
+            Token { token: TokenType::Equal, offset: 2},
+            Token { token: TokenType::Integer(13), offset: 4},
+            Token { token: TokenType::Semicolon, offset: 6},
+            Token {
+                token: TokenType::Comment("# Set x to 13"),
+                offset: 8,
+            },
+        ];
+        assert_eq!(expected, lex.tokenize());
     }
 }
