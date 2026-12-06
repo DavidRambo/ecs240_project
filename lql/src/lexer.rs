@@ -57,7 +57,6 @@ pub enum TokenType<'src> {
     Load,
     Search,
 
-    // Comment?
     EOF, // End Of source File.
 
     Err,
@@ -155,7 +154,6 @@ impl<'src> Lexer<'src> {
             '!' => self.scan_for_equal(TokenType::Bang, TokenType::NotEqual),
             '&' => self.scan_for_amp(),
             '|' => self.scan_for_pipe(),
-            '#' => self.scan_for_comment(),
 
             // Multi-character tokens
             '0'..='9' => self.scan_number(), // Integer or float
@@ -212,6 +210,11 @@ impl<'src> Lexer<'src> {
         {
             self.scan_source();
         }
+
+        if self.curr_char == '#' {
+            self.scan_for_comment();
+            self.scan_source();
+        }
     }
 
     // Checks the next character for an equal sign.
@@ -256,17 +259,17 @@ impl<'src> Lexer<'src> {
         }
     }
 
-    fn scan_for_comment(&mut self) -> TokenType<'src> {
+    // Consumes a comment, which is skipped by treating it as whitespace.
+    // Thus, this method is called by skip_whitespace().
+    fn scan_for_comment(&mut self) {
         // Scan source until reaching a \n or EOF.
-        let start = self.offset; // First character is the `#`.
-
         while let Some((_, ch)) = self.iter.peek() {
             if *ch == '\n' {
+                self.scan_source();
                 break;
             }
             self.scan_source();
         }
-        TokenType::Comment(&self.input[start..self.offset + 1])
     }
 
     // Returns a Vec of all the tokens in the input source file.
@@ -777,13 +780,6 @@ mod tests {
         let mut lex = Lexer::new(&input);
         assert_eq!(
             Token {
-                token: TokenType::Comment("# Set x to 13"),
-                offset: 0,
-            },
-            lex.next_token().unwrap()
-        );
-        assert_eq!(
-            Token {
                 token: TokenType::Identifier("x"),
                 offset: 14,
             },
@@ -801,11 +797,9 @@ mod tests {
             Token { token: TokenType::Equal, offset: 2},
             Token { token: TokenType::Integer(13), offset: 4},
             Token { token: TokenType::Semicolon, offset: 6},
-            Token {
-                token: TokenType::Comment("# Set x to 13"),
-                offset: 8,
-            },
         ];
-        assert_eq!(expected, lex.tokenize());
+        let actual = lex.tokenize();
+        assert_eq!(expected, actual);
+        assert_eq!(4, actual.len());
     }
 }
