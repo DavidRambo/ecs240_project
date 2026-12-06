@@ -201,7 +201,16 @@ impl<W: Write> Visitor<LQLValue> for Interpreter<W> {
                 self.vals[idx] = Some(new_val);
                 Ok(Rc::new(LQLValue::Ok))
             }
-            ast::Stmt::Command(command) => todo!(),
+            ast::Stmt::Command(command) => match command {
+                ast::Command::Create { table, fields } => todo!(),
+                ast::Command::Insert { table, values } => todo!(),
+                ast::Command::Index { table, column } => todo!(),
+                ast::Command::Search {
+                    table,
+                    filter,
+                    cost_limit,
+                } => todo!(),
+            },
         }
     }
 
