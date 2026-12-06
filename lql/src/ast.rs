@@ -97,7 +97,11 @@ pub enum Command {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Stmt {
-    Let { ty: Type, name: String, value: Expr },
+    Let {
+        ty: Type,
+        name: String,
+        value: Rc<Expr>,
+    },
     Command(Command),
 }
 
@@ -190,7 +194,7 @@ pub mod build {
         Stmt::Let {
             ty,
             name: name.to_string(),
-            value,
+            value: Rc::new(value),
         }
     }
 }

@@ -138,7 +138,7 @@ impl Interpreter<Vec<u8>> {
 
 impl<W: Write> Interpreter<W> {
     // Interprets a complete LQL script.
-    pub fn execute(mut self, script: ast::Program) -> Result<(), miette::Error> {
+    pub fn execute(&mut self, script: ast::Program) -> Result<(), miette::Error> {
         for prog in script.progs {
             self.eval(&prog);
         }
@@ -179,9 +179,30 @@ trait Visitor<T> {
 }
 
 impl<W: Write> Visitor<LQLValue> for Interpreter<W> {
-    // Returns true if the statement succeeds, otherwise false.
+    // Returns LQLValue::Ok if the statement succeeds, otherwise an Err.
     fn visit_stmt(&mut self, stmt: &Rc<ast::Stmt>) -> Result<Rc<LQLValue>, miette::Error> {
-        todo!()
+        match stmt.as_ref() {
+            // NOTE: The static checker will have confirmed the type, so the interpreter ignores it.
+            ast::Stmt::Let { ty, name, value } => {
+                // Does the variable already exist?
+                let idx = self.vars.get_index_of(name).unwrap_or_else(|| {
+                    // No, so try to create it and return its index.
+                    if self.vars.insert(name.clone()) {
+                        // Create its corresponding value item in the vals vec.
+                        self.vals.push(None);
+                        self.vars
+                            .get_index_of(name)
+                            .expect("Could not initialize variable")
+                    } else {
+                        panic!("Could not initialize variable");
+                    }
+                });
+                let new_val = self.visit_expr(value)?;
+                self.vals[idx] = Some(new_val);
+                Ok(Rc::new(LQLValue::Ok))
+            }
+            ast::Stmt::Command(command) => todo!(),
+        }
     }
 
     fn visit_expr(&mut self, expr: &Rc<ast::Expr>) -> Result<Rc<LQLValue>, miette::Error> {
@@ -530,5 +551,21 @@ mod tests {
         })));
         let mut interp = Interpreter::new_tester(None);
         assert!(interp.eval(&prog).is_err());
+    }
+
+    #[test]
+    pub fn test_set_new_var() {
+        let line1 = Rc::new(LQLProg::Stmt(Rc::new(ast::Stmt::Let {
+            ty: ast::Type::Int,
+            name: "x".to_string(),
+            value: Rc::new(ast::Expr::Literal(ast::Literal::Int(3))),
+        })));
+        let line2 = Rc::new(LQLProg::Expr(Rc::new(Expr::Var("x".to_string()))));
+        let prog = ast::Program {
+            progs: vec![line1, line2],
+        };
+        let mut interp = Interpreter::new_tester(None);
+        assert!(interp.execute(prog).is_ok());
+        assert_eq!("Ok\n3\n", interp.get_output_str().unwrap());
     }
 }
