@@ -192,18 +192,10 @@ impl<W: Write> Visitor<LQLValue> for Interpreter<W> {
 
     fn visit_literal(&mut self, literal: Literal) -> Result<Rc<LQLValue>, miette::Error> {
         match literal {
-            Literal::Int(a) => Ok(Rc::new(LQLValue::Value(Rc::new(Value::Literal(
-                Literal::Int(a),
-            ))))),
-            Literal::Float(a) => Ok(Rc::new(LQLValue::Value(Rc::new(Value::Literal(
-                Literal::Float(a),
-            ))))),
-            Literal::Bool(a) => Ok(Rc::new(LQLValue::Value(Rc::new(Value::Literal(
-                Literal::Bool(a),
-            ))))),
-            Literal::Str(a) => Ok(Rc::new(LQLValue::Value(Rc::new(Value::Literal(
-                Literal::Str(a),
-            ))))),
+            Literal::Int(a) => Ok(Rc::new(new_int(a))),
+            Literal::Float(a) => Ok(Rc::new(new_float(a))),
+            Literal::Bool(a) => Ok(Rc::new(new_bool(a))),
+            Literal::Str(a) => Ok(Rc::new(new_str(a))),
         }
     }
 
@@ -306,18 +298,8 @@ impl<W: Write> Visitor<LQLValue> for Interpreter<W> {
         lhs: &Rc<Expr>,
         rhs: &Rc<Expr>,
     ) -> Result<Rc<LQLValue>, miette::Error> {
-        // let (LQLValue::Value(lhs), LQLValue::Value(rhs)) = (
-        //     self.visit_expr(lhs)?.as_ref(),
-        //     self.visit_expr(rhs)?.as_ref(),
-        // ) else {
-        //     return Err(miette!(
-        //         "Cannot perform math operation on {} and {}",
-        //         lhs,
-        //         rhs
-        //     ));
-        // };
-
         let (lhs, rhs) = (self.visit_expr(lhs)?, self.visit_expr(rhs)?);
+
         let (LQLValue::Value(lhs), LQLValue::Value(rhs)) = (lhs.as_ref(), rhs.as_ref()) else {
             return Err(miette!(
                 "Cannot perform math operation on {} and {}",
@@ -347,7 +329,7 @@ impl<W: Write> Visitor<LQLValue> for Interpreter<W> {
         }
     }
 
-    // Called when an ast::Expr is the Var(String) variant, where the contained
+    // Called when an Expr is the Var(String) variant, where the contained
     // String is a variable's name. The Interpreter stores variable names in an
     // IndexSet and their corresponding values in a Vec<Option<LQLValue>>.
     fn visit_var(&mut self, name: &str) -> Result<Rc<LQLValue>, miette::Error> {
@@ -388,6 +370,38 @@ fn new_bool(b: bool) -> LQLValue {
     LQLValue::Value(Rc::new(Value::Literal(Literal::Bool(b))))
 }
 
+fn new_int(i: i64) -> LQLValue {
+    LQLValue::Value(Rc::new(Value::Literal(Literal::Int(i))))
+}
+
+fn new_float(f: f64) -> LQLValue {
+    LQLValue::Value(Rc::new(Value::Literal(Literal::Float(f))))
+}
+
+fn new_str(s: String) -> LQLValue {
+    LQLValue::Value(Rc::new(Value::Literal(Literal::Str(s))))
+}
+
+fn expr_bool(b: bool) -> Rc<Expr> {
+    Rc::new(Expr::Literal(Literal::Bool(b)))
+}
+
+fn expr_int(i: i64) -> Rc<Expr> {
+    Rc::new(Expr::Literal(Literal::Int(i)))
+}
+
+fn expr_float(f: f64) -> Rc<Expr> {
+    Rc::new(Expr::Literal(Literal::Float(f)))
+}
+
+fn expr_str(s: &str) -> Rc<Expr> {
+    Rc::new(Expr::Literal(Literal::Str(s.to_owned())))
+}
+
+fn expr_var(s: &str) -> Rc<Expr> {
+    Rc::new(Expr::Var(s.to_owned()))
+}
+
 fn eval_int_math(op: ast::MathOp, a: i64, b: i64) -> Result<Rc<LQLValue>, Error> {
     let res = match op {
         ast::MathOp::Add => a.wrapping_add(b),
@@ -402,9 +416,7 @@ fn eval_int_math(op: ast::MathOp, a: i64, b: i64) -> Result<Rc<LQLValue>, Error>
         ast::MathOp::Mul => a.wrapping_mul(b),
     };
 
-    Ok(Rc::new(LQLValue::Value(Rc::new(Value::Literal(
-        Literal::Int(res),
-    )))))
+    Ok(Rc::new(new_int(res)))
 }
 
 fn eval_float_math(op: ast::MathOp, a: f64, b: f64) -> Result<Rc<LQLValue>, Error> {
@@ -421,21 +433,19 @@ fn eval_float_math(op: ast::MathOp, a: f64, b: f64) -> Result<Rc<LQLValue>, Erro
         ast::MathOp::Mul => a * b,
     };
 
-    Ok(Rc::new(LQLValue::Value(Rc::new(Value::Literal(
-        Literal::Float(res),
-    )))))
+    Ok(Rc::new(new_float(res)))
 }
 
 #[cfg(test)]
 mod tests {
-    use crate::ast::BinOp;
+    use crate::ast::{BinOp, MathOp};
     use crate::types::*;
 
     use super::*;
 
     #[test]
     pub fn test_lqlval_int() {
-        let prog = Rc::new(LQLProg::Expr(Rc::new(Expr::Literal(Literal::Int(42)))));
+        let prog = Rc::new(LQLProg::Expr(expr_int(42)));
         let mut interp = Interpreter::new_tester(None);
         let res = interp.eval(&prog);
         assert!(res.is_ok());
@@ -445,7 +455,7 @@ mod tests {
 
     #[test]
     pub fn test_lqlval_float() {
-        let prog = Rc::new(LQLProg::Expr(Rc::new(Expr::Literal(Literal::Float(4.2)))));
+        let prog = Rc::new(LQLProg::Expr(expr_float(4.2)));
         let mut interp = Interpreter::new_tester(None);
         let res = interp.eval(&prog);
         assert!(res.is_ok());
@@ -455,9 +465,7 @@ mod tests {
 
     #[test]
     pub fn test_lqlval_string() {
-        let prog = Rc::new(LQLProg::Expr(Rc::new(Expr::Literal(Literal::Str(
-            "42".to_string(),
-        )))));
+        let prog = Rc::new(LQLProg::Expr(expr_str(&"42")));
         let mut interp = Interpreter::new_tester(None);
         let res = interp.eval(&prog);
         assert!(res.is_ok());
@@ -468,9 +476,9 @@ mod tests {
     #[test]
     pub fn test_add_int() {
         let prog = Rc::new(LQLProg::Expr(Rc::new(Expr::Binary {
-            op: BinOp::MathOp(ast::MathOp::Add),
-            left: (Rc::new(Expr::Literal(Literal::Int(42)))),
-            right: (Rc::new(Expr::Literal(Literal::Int(42)))),
+            op: BinOp::MathOp(MathOp::Add),
+            left: expr_int(42),
+            right: expr_int(42),
         })));
         let mut interp = Interpreter::new_tester(None);
         let res = interp.eval(&prog);
@@ -482,9 +490,9 @@ mod tests {
     #[test]
     pub fn test_sub_int_float() {
         let prog = Rc::new(LQLProg::Expr(Rc::new(Expr::Binary {
-            op: BinOp::MathOp(ast::MathOp::Sub),
-            left: (Rc::new(Expr::Literal(Literal::Int(42)))),
-            right: (Rc::new(Expr::Literal(Literal::Float(2.0)))),
+            op: BinOp::MathOp(MathOp::Sub),
+            left: expr_int(42),
+            right: expr_float(2.0),
         })));
         let mut interp = Interpreter::new_tester(None);
         assert!(interp.eval(&prog).is_ok());
@@ -495,12 +503,12 @@ mod tests {
     pub fn test_add_mul() {
         // 2 + (2.0 * 3.5) = 9.0
         let prog = Rc::new(LQLProg::Expr(Rc::new(Expr::Binary {
-            op: BinOp::MathOp(ast::MathOp::Add),
-            left: Rc::new(Expr::Literal(Literal::Int(2))),
+            op: BinOp::MathOp(MathOp::Add),
+            left: expr_int(2),
             right: Rc::new(Expr::Binary {
-                op: BinOp::MathOp(ast::MathOp::Mul),
-                left: Rc::new(Expr::Literal(Literal::Float(2.0))),
-                right: Rc::new(Expr::Literal(Literal::Float(3.5))),
+                op: BinOp::MathOp(MathOp::Mul),
+                left: expr_float(2.0),
+                right: expr_float(3.5),
             }),
         })));
         let mut interp = Interpreter::new_tester(None);
@@ -514,20 +522,10 @@ mod tests {
         let prog = Rc::new(LQLProg::Expr(Rc::new(Expr::Binary {
             op: BinOp::CompOp(ast::CompOp::Eq),
             left: (Rc::new(Expr::Array(
-                vec![
-                    Rc::new(Expr::Literal(Literal::Int(1))),
-                    Rc::new(Expr::Literal(Literal::Int(2))),
-                    Rc::new(Expr::Literal(Literal::Int(3))),
-                ]
-                .into(),
+                vec![expr_int(1), expr_int(2), expr_int(3)].into(),
             ))),
             right: (Rc::new(Expr::Array(
-                vec![
-                    Rc::new(Expr::Literal(Literal::Int(1))),
-                    Rc::new(Expr::Literal(Literal::Int(2))),
-                    Rc::new(Expr::Literal(Literal::Int(3))),
-                ]
-                .into(),
+                vec![expr_int(1), expr_int(2), expr_int(3)].into(),
             ))),
         })));
         let mut interp = Interpreter::new_tester(None);
@@ -539,22 +537,12 @@ mod tests {
     pub fn test_array_mathop_err() {
         // [1, 2, 3] == [1, 2, 3]
         let prog = Rc::new(LQLProg::Expr(Rc::new(Expr::Binary {
-            op: BinOp::MathOp(ast::MathOp::Sub),
+            op: BinOp::MathOp(MathOp::Sub),
             left: (Rc::new(Expr::Array(
-                vec![
-                    Rc::new(Expr::Literal(Literal::Int(1))),
-                    Rc::new(Expr::Literal(Literal::Int(2))),
-                    Rc::new(Expr::Literal(Literal::Int(3))),
-                ]
-                .into(),
+                vec![expr_int(1), expr_int(2), expr_int(3)].into(),
             ))),
             right: (Rc::new(Expr::Array(
-                vec![
-                    Rc::new(Expr::Literal(Literal::Int(1))),
-                    Rc::new(Expr::Literal(Literal::Int(2))),
-                    Rc::new(Expr::Literal(Literal::Int(3))),
-                ]
-                .into(),
+                vec![expr_int(1), expr_int(2), expr_int(3)].into(),
             ))),
         })));
         let mut interp = Interpreter::new_tester(None);
@@ -566,9 +554,9 @@ mod tests {
         let line1 = Rc::new(LQLProg::Stmt(Rc::new(Stmt::Let {
             ty: Type::Int,
             name: "x".to_string(),
-            value: Rc::new(Expr::Literal(Literal::Int(3))),
+            value: expr_int(3),
         })));
-        let line2 = Rc::new(LQLProg::Expr(Rc::new(Expr::Var("x".to_string()))));
+        let line2 = Rc::new(LQLProg::Expr(expr_var("x")));
         let prog = Program {
             progs: vec![line1, line2],
         };
