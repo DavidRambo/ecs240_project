@@ -10,9 +10,9 @@ use std::{
 use crate::{
     ast::{self, CompOp},
     db,
+    type_builders::*,
+    types::*,
 };
-
-use super::types::*;
 
 pub struct Interpreter<W: Write> {
     // Records variable names and their corresponding values separately.
@@ -364,42 +364,6 @@ fn cmp_vals<T: PartialOrd>(a: T, b: T, op: CompOp) -> bool {
         CompOp::Ne => a != b,
         _ => panic!("And and Or were already checked."),
     }
-}
-
-fn new_bool(b: bool) -> LQLValue {
-    LQLValue::Value(Rc::new(Value::Literal(Literal::Bool(b))))
-}
-
-fn new_int(i: i64) -> LQLValue {
-    LQLValue::Value(Rc::new(Value::Literal(Literal::Int(i))))
-}
-
-fn new_float(f: f64) -> LQLValue {
-    LQLValue::Value(Rc::new(Value::Literal(Literal::Float(f))))
-}
-
-fn new_str(s: String) -> LQLValue {
-    LQLValue::Value(Rc::new(Value::Literal(Literal::Str(s))))
-}
-
-fn expr_bool(b: bool) -> Rc<Expr> {
-    Rc::new(Expr::Literal(Literal::Bool(b)))
-}
-
-fn expr_int(i: i64) -> Rc<Expr> {
-    Rc::new(Expr::Literal(Literal::Int(i)))
-}
-
-fn expr_float(f: f64) -> Rc<Expr> {
-    Rc::new(Expr::Literal(Literal::Float(f)))
-}
-
-fn expr_str(s: &str) -> Rc<Expr> {
-    Rc::new(Expr::Literal(Literal::Str(s.to_owned())))
-}
-
-fn expr_var(s: &str) -> Rc<Expr> {
-    Rc::new(Expr::Var(s.to_owned()))
 }
 
 fn eval_int_math(op: ast::MathOp, a: i64, b: i64) -> Result<Rc<LQLValue>, Error> {

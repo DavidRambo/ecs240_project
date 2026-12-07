@@ -1,6 +1,8 @@
-use std::collections::HashMap;
 use std::fs;
 use std::path::Path;
+use std::{collections::HashMap, rc::Rc};
+
+use crate::types::{Literal, Value};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum ColType {
@@ -18,35 +20,13 @@ pub struct Column {
     pub primary: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, PartialOrd)]
-// TODO: replace with types::Value
-pub enum Value {
-    Int(i64),
-    Float(f64),
-    Str(String),
-    Bool(bool),
-    Array(Vec<Value>),
-}
-
-impl Value {
-    pub fn col_type(&self) -> ColType {
-        match self {
-            Value::Int(_) => ColType::Int,
-            Value::Float(_) => ColType::Float,
-            Value::Str(_) => ColType::Str,
-            Value::Bool(_) => ColType::Bool,
-            Value::Array(_) => ColType::Array,
-        }
-    }
-}
-
 pub struct RowView<'a> {
     columns: &'a [Column],
-    values: &'a [Value],
+    values: &'a [Rc<Value>],
 }
 
 impl<'a> RowView<'a> {
-    pub fn get(&self, name: &str) -> Value {
+    pub fn get(&self, name: &str) -> Rc<Value> {
         let i = self
             .columns
             .iter()
@@ -59,7 +39,7 @@ impl<'a> RowView<'a> {
 #[derive(Debug)]
 pub struct Table {
     pub columns: Vec<Column>,
-    pub rows: Vec<Vec<Value>>,
+    pub rows: Vec<Vec<Rc<Value>>>,
     indexes: HashMap<String, Vec<usize>>,
 }
 
@@ -88,7 +68,7 @@ impl Table {
 
 #[derive(Debug)]
 pub struct SearchResult {
-    pub rows: Vec<Vec<Value>>,
+    pub rows: Vec<Vec<Rc<Value>>>,
     pub scanned: usize,
     pub exhausted: bool,
 }
@@ -120,14 +100,14 @@ impl Db {
         Ok(())
     }
 
-    pub fn insert(&mut self, name: &str, row: Vec<Value>) -> Result<(), String> {
+    pub fn insert(&mut self, name: &str, row: Vec<Rc<Value>>) -> Result<(), String> {
         let table = self
             .tables
             .get_mut(name)
             .ok_or_else(|| format!("no such table {}", name))?;
         if row.len() != table.columns.len() {
             return Err(format!(
-                "table {} has {} columns but got {} values",
+                "table {} has {} columns but received {} values",
                 name,
                 table.columns.len(),
                 row.len()
@@ -136,7 +116,7 @@ impl Db {
         for (col, val) in table.columns.iter().zip(row.iter()) {
             if col.ty != val.col_type() {
                 return Err(format!(
-                    "column {} expects {:?} but got {:?}",
+                    "column {} expects {:?} but received {:?}",
                     col.name,
                     col.ty,
                     val.col_type()
@@ -167,7 +147,7 @@ impl Db {
     pub fn search(
         &self,
         name: &str,
-        hint: Option<(&str, Value)>,
+        hint: Option<(&str, Rc<Value>)>,
         limit: Option<usize>,
         pred: &dyn Fn(&RowView) -> bool,
     ) -> Result<SearchResult, String> {
@@ -180,8 +160,8 @@ impl Db {
             Some((col, val)) if table.indexes.contains_key(*col) => {
                 let order = &table.indexes[*col];
                 let idx = table.col_index(col)?;
-                let lo = order.partition_point(|&p| table.rows[p][idx] < *val);
-                let hi = order.partition_point(|&p| table.rows[p][idx] <= *val);
+                let lo = order.partition_point(|&p| table.rows[p][idx].as_ref() < val);
+                let hi = order.partition_point(|&p| table.rows[p][idx].as_ref() <= val);
                 let mut found: Vec<usize> = order[lo..hi].to_vec();
                 found.sort();
                 found
@@ -218,7 +198,7 @@ impl Db {
     pub fn update(
         &mut self,
         name: &str,
-        assignments: Vec<(String, Value)>,
+        assignments: Vec<(String, Rc<Value>)>,
         pred: &dyn Fn(&RowView) -> bool,
     ) -> Result<usize, String> {
         let table = self
@@ -260,7 +240,7 @@ impl Db {
                     .rows
                     .iter()
                     .enumerate()
-                    .any(|(pos, r)| !targets.contains(&pos) && r[*i] == *val);
+                    .any(|(pos, r)| !targets.contains(&pos) && r[*i].as_ref() == val.as_ref());
                 if clash {
                     return Err(format!(
                         "duplicate primary key in column {}",
@@ -316,7 +296,7 @@ impl Db {
             text.push_str(&indexed.join("\t"));
             text.push('\n');
             for row in &table.rows {
-                let fields: Vec<String> = row.iter().map(encode).collect();
+                let fields: Vec<String> = row.iter().map(|arg0: &Rc<Value>| encode(arg0)).collect();
                 text.push_str(&fields.join("\t"));
                 text.push('\n');
             }
@@ -424,12 +404,14 @@ fn escape(text: &str) -> String {
 
 fn encode(value: &Value) -> String {
     match value {
-        Value::Int(n) => format!("i{}", n),
-        Value::Float(x) => format!("f{:?}", x),
-        Value::Str(s) => format!("s{}", escape(s)),
-        Value::Bool(b) => format!("b{}", b),
+        Value::Literal(literal) => match literal {
+            Literal::Int(n) => format!("i{}", n),
+            Literal::Float(x) => format!("f{:?}", x),
+            Literal::Str(s) => format!("s{}", escape(s)),
+            Literal::Bool(b) => format!("b{}", b),
+        },
         Value::Array(items) => {
-            let parts: Vec<String> = items.iter().map(encode).collect();
+            let parts: Vec<String> = items.iter().map(|arg0: &Rc<Value>| encode(arg0)).collect();
             format!("a[{}]", parts.join(","))
         }
     }
@@ -465,7 +447,7 @@ fn read_escaped(chars: &[char], pos: &mut usize) -> String {
     out
 }
 
-fn decode(chars: &[char], pos: &mut usize) -> Result<Value, String> {
+fn decode(chars: &[char], pos: &mut usize) -> Result<Rc<Value>, String> {
     if *pos >= chars.len() {
         return Err("empty value".to_string());
     }
@@ -475,24 +457,26 @@ fn decode(chars: &[char], pos: &mut usize) -> Result<Value, String> {
         'i' => {
             let text = read_plain(chars, pos);
             text.parse::<i64>()
-                .map(Value::Int)
+                .map(|i| Rc::new(Value::Literal(Literal::Int(i))))
                 .map_err(|_| format!("bad integer {}", text))
         }
         'f' => {
             let text = read_plain(chars, pos);
             text.parse::<f64>()
-                .map(Value::Float)
+                .map(|f| Rc::new(Value::Literal(Literal::Float(f))))
                 .map_err(|_| format!("bad float {}", text))
         }
         'b' => {
             let text = read_plain(chars, pos);
             match text.as_str() {
-                "true" => Ok(Value::Bool(true)),
-                "false" => Ok(Value::Bool(false)),
+                "true" => Ok(Rc::new(Value::Literal(Literal::Bool(true)))),
+                "false" => Ok(Rc::new(Value::Literal(Literal::Bool(false)))),
                 _ => Err(format!("bad bool {}", text)),
             }
         }
-        's' => Ok(Value::Str(read_escaped(chars, pos))),
+        's' => Ok(Rc::new(Value::Literal(Literal::Str(read_escaped(
+            chars, pos,
+        ))))),
         'a' => {
             if chars.get(*pos) != Some(&'[') {
                 return Err("array must start with [".to_string());
@@ -501,7 +485,7 @@ fn decode(chars: &[char], pos: &mut usize) -> Result<Value, String> {
             let mut items = Vec::new();
             if chars.get(*pos) == Some(&']') {
                 *pos += 1;
-                return Ok(Value::Array(items));
+                return Ok(Rc::new(Value::Array(items)));
             }
             loop {
                 items.push(decode(chars, pos)?);
@@ -514,13 +498,13 @@ fn decode(chars: &[char], pos: &mut usize) -> Result<Value, String> {
                     _ => return Err("array is not closed".to_string()),
                 }
             }
-            Ok(Value::Array(items))
+            Ok(Rc::new(Value::Array(items)))
         }
         other => Err(format!("unknown value tag {}", other)),
     }
 }
 
-fn decode_field(text: &str) -> Result<Value, String> {
+fn decode_field(text: &str) -> Result<Rc<Value>, String> {
     let chars: Vec<char> = text.chars().collect();
     let mut pos = 0;
     let value = decode(&chars, &mut pos)?;
@@ -554,6 +538,7 @@ fn parse_col_type(text: &str) -> Result<ColType, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::type_builders::{val_bool, val_float, val_int, val_str};
 
     fn photo_db() -> Db {
         let mut db = Db::new();
@@ -574,14 +559,13 @@ mod tests {
         )
         .unwrap();
         for (id, tag) in [(1, "cat"), (2, "dog"), (3, "cat"), (4, "bird"), (5, "cat")] {
-            db.insert("Photo", vec![Value::Int(id), Value::Str(tag.to_string())])
-                .unwrap();
+            db.insert("Photo", vec![val_int(id), val_str(tag)]).unwrap();
         }
         db
     }
 
     fn is_cat(row: &RowView) -> bool {
-        row.get("tag") == Value::Str("cat".to_string())
+        row.get("tag") == val_str("cat")
     }
 
     #[test]
@@ -596,21 +580,21 @@ mod tests {
     #[test]
     fn duplicate_primary_key_rejected() {
         let mut db = photo_db();
-        let row = vec![Value::Int(1), Value::Str("x".to_string())];
+        let row = vec![val_int(1), val_str("x")];
         assert!(db.insert("Photo", row).is_err());
     }
 
     #[test]
     fn wrong_type_rejected() {
         let mut db = photo_db();
-        let row = vec![Value::Str("a".to_string()), Value::Str("b".to_string())];
+        let row = vec![val_str("a"), val_str("b")];
         assert!(db.insert("Photo", row).is_err());
     }
 
     #[test]
     fn index_gives_same_rows_with_less_scanning() {
         let mut db = photo_db();
-        let hint = Some(("tag", Value::Str("cat".to_string())));
+        let hint = Some(("tag", val_str("cat")));
         let plain = db.search("Photo", hint.clone(), None, &is_cat).unwrap();
         db.index("Photo", "tag").unwrap();
         let indexed = db.search("Photo", hint, None, &is_cat).unwrap();
@@ -632,17 +616,11 @@ mod tests {
     fn update_and_delete_report_counts() {
         let mut db = photo_db();
         let changed = db
-            .update(
-                "Photo",
-                vec![("tag".to_string(), Value::Str("lion".to_string()))],
-                &is_cat,
-            )
+            .update("Photo", vec![("tag".to_string(), val_str("lion"))], &is_cat)
             .unwrap();
         assert_eq!(changed, 3);
         let removed = db
-            .delete("Photo", &|row: &RowView| {
-                row.get("tag") == Value::Str("lion".to_string())
-            })
+            .delete("Photo", &|row: &RowView| row.get("tag") == val_str("lion"))
             .unwrap();
         assert_eq!(removed, 3);
         assert_eq!(
@@ -702,26 +680,27 @@ mod tests {
         db.insert(
             "Note",
             vec![
-                Value::Int(1),
-                Value::Str("tab\there, [x]\nline \\ end".to_string()),
-                Value::Float(0.5),
-                Value::Bool(true),
+                val_int(1),
+                val_str("tab\there, [x]\nline \\ end"),
+                val_float(0.5),
+                val_bool(true),
                 Value::Array(vec![
-                    Value::Float(1.0),
-                    Value::Str("a,b]".to_string()),
-                    Value::Array(vec![Value::Int(2)]),
-                ]),
+                    val_float(1.0),
+                    val_str("a,b]"),
+                    Value::Array(vec![val_int(2)]).into(),
+                ])
+                .into(),
             ],
         )
         .unwrap();
         db.insert(
             "Note",
             vec![
-                Value::Int(2),
-                Value::Str(String::new()),
-                Value::Float(-1e-7),
-                Value::Bool(false),
-                Value::Array(vec![]),
+                val_int(2),
+                val_str(&String::new()),
+                val_float(-1e-7),
+                val_bool(false),
+                Value::Array(vec![]).into(),
             ],
         )
         .unwrap();
@@ -735,10 +714,10 @@ mod tests {
         let after = loaded.search("Note", None, None, &everything).unwrap();
         assert_eq!(before.rows, after.rows);
 
-        let hint = Some(("id", Value::Int(2)));
+        let hint = Some(("id", val_int(2)));
         let found = loaded
             .search("Note", hint, None, &|row: &RowView| {
-                row.get("id") == Value::Int(2)
+                row.get("id") == val_int(2)
             })
             .unwrap();
         assert_eq!(found.rows.len(), 1);

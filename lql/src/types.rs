@@ -1,6 +1,6 @@
 //! Contains the types involved in LQL.
 
-use crate::db::Column;
+use crate::db::{ColType, Column};
 use miette::miette;
 use std::{fmt, rc::Rc};
 
@@ -27,16 +27,6 @@ impl fmt::Display for Type {
             Type::Array(inner) => write!(f, "Array({})", inner),
         }
     }
-}
-
-// LQL variable types
-enum LQLVarType {
-    Array,
-    Bool,
-    Float,
-    Integer,
-    String,
-    Table,
 }
 
 #[derive(Debug, Clone, PartialEq, PartialOrd)]
@@ -79,6 +69,18 @@ impl Value {
         match self {
             Value::Literal(lit) => Some(lit),
             _ => None,
+        }
+    }
+
+    pub fn col_type(&self) -> ColType {
+        match self {
+            Value::Literal(literal) => match literal {
+                Literal::Int(_) => ColType::Int,
+                Literal::Float(_) => ColType::Float,
+                Literal::Str(_) => ColType::Str,
+                Literal::Bool(_) => ColType::Bool,
+            },
+            Value::Array(_) => ColType::Array,
         }
     }
 }
