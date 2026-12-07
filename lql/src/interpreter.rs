@@ -94,6 +94,7 @@ impl<W: Write> Interpreter<W> {
 trait Visitor<T> {
     fn visit_stmt(&mut self, stmt: &Rc<Stmt>) -> Result<Rc<T>, miette::Error>;
     fn visit_expr(&mut self, expr: &Rc<Expr>) -> Result<Rc<T>, miette::Error>;
+    fn expr_to_val(&mut self, expr: &Rc<Expr>) -> Result<Rc<Value>, miette::Error>;
     fn visit_array(&mut self, arr: &Rc<Expr>) -> Result<Rc<T>, miette::Error>;
     fn visit_literal(&mut self, literal: Literal) -> Result<Rc<T>, miette::Error>;
     fn visit_var(&mut self, name: &str) -> Result<Rc<T>, miette::Error>;
@@ -144,21 +145,34 @@ impl<W: Write> Visitor<LQLValue> for Interpreter<W> {
                     Ok(Rc::new(LQLValue::Ok))
                 }
                 Command::Insert { table, values } => {
-                    todo!("Insert row into table");
+                    // Evaluate the expressions in values down to values.
+                    let values: Vec<Rc<Value>> = values
+                        .iter()
+                        .map(|exp| self.expr_to_val(exp).expect("Invalid expression"))
+                        .collect();
+                    self.db.insert(table, values);
                     Ok(Rc::new(LQLValue::Ok))
                 }
-                Command::Index { table, column } => todo!(),
+                Command::Index { table, column } => {
+                    self.db.index(table, column);
+                    Ok(Rc::new(LQLValue::Ok))
+                }
                 Command::Search {
                     table,
                     filter,
                     cost_limit,
-                } => todo!(),
+                } => {
+                    // FIX: Command::Search does not match db.search() parameters.
+                    todo!("");
+                    Ok(Rc::new(LQLValue::Ok))
+                }
             },
         }
     }
 
     fn visit_expr(&mut self, expr: &Rc<Expr>) -> Result<Rc<LQLValue>, miette::Error> {
         match expr.as_ref() {
+            // TODO: Change Literal to Rc<Literal>?
             Expr::Literal(literal) => self.visit_literal(literal.clone()),
             Expr::Array(vec_of_items) => {
                 let mut inner_vec = vec![];
@@ -175,6 +189,16 @@ impl<W: Write> Visitor<LQLValue> for Interpreter<W> {
             },
             Expr::Var(name) => self.visit_var(name),
         }
+    }
+
+    // Evaluates an expression to a Value. For use in cases where an expression must
+    // evaluate to a Value instead of an LQLValue.
+    fn expr_to_val(&mut self, expr: &Rc<Expr>) -> Result<Rc<Value>, miette::Error> {
+        let lqlval = self.visit_expr(expr)?;
+        let LQLValue::Value(val) = lqlval.as_ref() else {
+            return Err(miette!("{} is not a Value type", lqlval));
+        };
+        Ok(Rc::clone(val))
     }
 
     fn visit_literal(&mut self, literal: Literal) -> Result<Rc<LQLValue>, miette::Error> {

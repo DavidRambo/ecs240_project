@@ -100,7 +100,7 @@ pub mod build {
         })
     }
 
-    pub fn insert(table: &str, values: Vec<Expr>) -> Stmt {
+    pub fn insert(table: &str, values: Vec<Rc<Expr>>) -> Stmt {
         Stmt::Command(Command::Insert {
             table: table.to_string(),
             values,
@@ -114,7 +114,7 @@ pub mod build {
         })
     }
 
-    pub fn search(table: &str, filter: Option<Expr>, cost_limit: Option<usize>) -> Stmt {
+    pub fn search(table: &str, filter: Option<Rc<Expr>>, cost_limit: Option<usize>) -> Stmt {
         Stmt::Command(Command::Search {
             table: table.to_string(),
             filter,

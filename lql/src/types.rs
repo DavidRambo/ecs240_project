@@ -134,7 +134,7 @@ pub enum Command {
     },
     Insert {
         table: String,
-        values: Vec<Expr>,
+        values: Vec<Rc<Expr>>,
     },
     Index {
         table: String,
@@ -142,7 +142,7 @@ pub enum Command {
     },
     Search {
         table: String,
-        filter: Option<Expr>,
+        filter: Option<Rc<Expr>>,
         cost_limit: Option<usize>,
     },
 }

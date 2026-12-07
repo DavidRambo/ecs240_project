@@ -68,7 +68,7 @@ impl Table {
 
 #[derive(Debug)]
 pub struct SearchResult {
-    pub rows: Vec<Vec<Rc<Value>>>,
+    pub rows: Vec<Vec<Rc<Value>>>, // i.e. a Vec of an LQL Array
     pub scanned: usize,
     pub exhausted: bool,
 }
