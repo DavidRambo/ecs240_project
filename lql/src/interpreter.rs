@@ -14,19 +14,6 @@ use crate::{
 
 use super::types::*;
 
-// Helper function for Interpreter's visit_comparison()
-fn cmp_vals<T: PartialOrd>(a: T, b: T, op: CompOp) -> bool {
-    match op {
-        CompOp::Lt => a < b,
-        CompOp::Gt => a > b,
-        CompOp::Le => a <= b,
-        CompOp::Ge => a >= b,
-        CompOp::Eq => a == b,
-        CompOp::Ne => a != b,
-        _ => panic!("And and Or were already checked."),
-    }
-}
-
 pub struct Interpreter<W: Write> {
     // Records variable names and their corresponding values separately.
     // This is more efficient than using a HashMap.
@@ -363,6 +350,19 @@ impl<W: Write> Visitor<LQLValue> for Interpreter<W> {
             }
             _ => unreachable!("visit_array() should only ever be called on an ast::Expr::Array"),
         }
+    }
+}
+
+// Helper function for Interpreter's visit_comparison()
+fn cmp_vals<T: PartialOrd>(a: T, b: T, op: CompOp) -> bool {
+    match op {
+        CompOp::Lt => a < b,
+        CompOp::Gt => a > b,
+        CompOp::Le => a <= b,
+        CompOp::Ge => a >= b,
+        CompOp::Eq => a == b,
+        CompOp::Ne => a != b,
+        _ => panic!("And and Or were already checked."),
     }
 }
 
