@@ -103,12 +103,12 @@ impl<'src> Lexer<'src> {
                 ("true", TokenType::True),
                 ("fn", TokenType::Fn),
                 ("return", TokenType::Return),
-                ("Create", TokenType::Create),
-                ("Index", TokenType::Index),
-                ("Info", TokenType::Info),
-                ("Insert", TokenType::Insert),
-                ("Load", TokenType::Load),
-                ("Search", TokenType::Search),
+                ("create", TokenType::Create),
+                ("index", TokenType::Index),
+                ("info", TokenType::Info),
+                ("insert", TokenType::Insert),
+                ("load", TokenType::Load),
+                ("search", TokenType::Search),
             ]),
             error: None,
         };
@@ -182,11 +182,11 @@ impl<'src> Lexer<'src> {
 
         // Check Identifier for keywords
         let token_type = if let TokenType::Identifier(literal) = token_type {
-            if self.keywords.contains_key(literal) {
-                *self.keywords.get(literal).unwrap()
-            } else {
-                token_type
-            }
+            let literal = literal.to_lowercase();
+            *self
+                .keywords
+                .get(literal.as_str())
+                .unwrap_or_else(|| &token_type)
         } else {
             token_type
         };
@@ -695,7 +695,7 @@ mod tests {
 
     #[test]
     pub fn test_search_statement_cstyle() {
-        let input = Arc::from("results = Search(table, id > 10);");
+        let input = Arc::from("results = SEARCH(table, id > 10);");
         let mut lex = Lexer::new(&input);
 
         #[rustfmt::skip]
