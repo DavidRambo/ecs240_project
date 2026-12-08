@@ -33,7 +33,7 @@ pub enum TokenType<'src> {
     Bang,               // !
     And,                // &&
     Or,                 // ||
-    Comment(&'src str), // # ...
+    Comment(&'src str), // # ...currently discarded
 
     // Data Types
     String(&'src str), // "..."
