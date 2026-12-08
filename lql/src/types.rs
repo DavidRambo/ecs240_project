@@ -1,8 +1,11 @@
 //! Contains the types involved in LQL.
 
-use crate::db::{ColType, Column};
+use crate::db::{ColType, Column, RowView};
 use miette::miette;
-use std::{fmt, rc::Rc};
+use std::{
+    fmt::{self, Display},
+    rc::Rc,
+};
 
 use crate::ast::BinOp;
 
@@ -17,7 +20,7 @@ pub enum Type {
     Array(Rc<Type>),
 }
 
-impl fmt::Display for Type {
+impl Display for Type {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
             Type::Int => write!(f, "Int"),
@@ -37,7 +40,7 @@ pub enum Literal {
     Bool(bool),
 }
 
-impl fmt::Display for Literal {
+impl Display for Literal {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Literal::Int(v) => write!(f, "{v}"),
@@ -54,7 +57,7 @@ pub enum Value {
     Array(Vec<Rc<Value>>),
 }
 
-impl fmt::Display for Value {
+impl Display for Value {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Value::Literal(literal) => write!(f, "{}", literal),
@@ -93,7 +96,7 @@ pub enum LQLValue {
     // Table(String),
 }
 
-impl fmt::Display for LQLValue {
+impl Display for LQLValue {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
             LQLValue::Ok => write!(f, "Ok"),
@@ -126,8 +129,8 @@ pub enum Expr {
     },
 }
 
-#[derive(Debug, Clone, PartialEq)]
-pub enum Command {
+#[derive(Clone)]
+pub enum Command<'a> {
     Create {
         table: String,
         fields: Vec<Column>,
@@ -141,29 +144,30 @@ pub enum Command {
         column: String,
     },
     Search {
-        table: String,
-        filter: Option<Rc<Expr>>,
+        table: &'a str,
+        hint: Option<(&'a str, Rc<Value>)>,
+        predicate: &'a dyn Fn(&RowView) -> bool,
         cost_limit: Option<usize>,
     },
 }
 
-#[derive(Debug, Clone, PartialEq)]
-pub enum Stmt {
+#[derive(Clone)]
+pub enum Stmt<'a> {
     Let {
         ty: Type,
         name: String,
         value: Rc<Expr>,
     },
-    Command(Command),
+    Command(Command<'a>),
 }
 
-#[derive(Clone, Debug, PartialEq)]
-pub enum LQLProg {
+#[derive(Clone)]
+pub enum LQLProg<'a> {
     Expr(Rc<Expr>),
-    Stmt(Rc<Stmt>),
+    Stmt(Rc<Stmt<'a>>),
 }
 
-#[derive(Debug, Clone, PartialEq)]
-pub struct Program {
-    pub progs: Vec<Rc<LQLProg>>,
+#[derive(Clone)]
+pub struct Program<'a> {
+    pub progs: Vec<Rc<LQLProg<'a>>>,
 }

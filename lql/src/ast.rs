@@ -35,21 +35,24 @@ pub struct Field {
     pub primary: bool,
 }
 
-#[derive(Clone, Debug, PartialEq)]
-pub enum LQLProg {
+#[derive(Clone)]
+pub enum LQLProg<'a> {
     Expr(Rc<Expr>),
-    Stmt(Rc<Stmt>),
+    Stmt(Rc<Stmt<'a>>),
 }
 
-#[derive(Debug, Clone, PartialEq)]
-pub struct Program {
-    pub progs: Vec<Rc<LQLProg>>,
+#[derive(Clone)]
+pub struct Program<'a> {
+    pub progs: Vec<Rc<LQLProg<'a>>>,
 }
 
 pub mod build {
     use std::rc::Rc;
 
-    use crate::db::Column;
+    use crate::{
+        db::{Column, RowView},
+        types::Value,
+    };
 
     use super::*;
 
@@ -93,36 +96,42 @@ pub mod build {
         }
     }
 
-    pub fn create(table: &str, fields: Vec<Column>) -> Stmt {
+    pub fn create<'a>(table: &'a str, fields: Vec<Column>) -> Stmt<'a> {
         Stmt::Command(Command::Create {
             table: table.to_string(),
             fields,
         })
     }
 
-    pub fn insert(table: &str, values: Vec<Rc<Expr>>) -> Stmt {
+    pub fn insert<'a>(table: &'a str, values: Vec<Rc<Expr>>) -> Stmt<'a> {
         Stmt::Command(Command::Insert {
             table: table.to_string(),
             values,
         })
     }
 
-    pub fn index(table: &str, column: &str) -> Stmt {
+    pub fn index<'a>(table: &'a str, column: &'a str) -> Stmt<'a> {
         Stmt::Command(Command::Index {
             table: table.to_string(),
             column: column.to_string(),
         })
     }
 
-    pub fn search(table: &str, filter: Option<Rc<Expr>>, cost_limit: Option<usize>) -> Stmt {
+    pub fn search<'a>(
+        table: &'a str,
+        hint: Option<(&'a str, Rc<Value>)>,
+        predicate: &'a dyn Fn(&RowView) -> bool,
+        cost_limit: Option<usize>,
+    ) -> Stmt<'a> {
         Stmt::Command(Command::Search {
-            table: table.to_string(),
-            filter,
+            table,
+            hint,
+            predicate,
             cost_limit,
         })
     }
 
-    pub fn let_(ty: Type, name: &str, value: Expr) -> Stmt {
+    pub fn let_<'a>(ty: Type, name: &'a str, value: Expr) -> Stmt<'a> {
         Stmt::Let {
             ty,
             name: name.to_string(),

@@ -171,10 +171,10 @@ impl Db {
 
     pub fn search(
         &self,
-        name: &str,
-        hint: Option<(&str, Rc<Value>)>,
-        limit: Option<usize>,
-        pred: &dyn Fn(&RowView) -> bool,
+        name: &str,                      // Table name
+        hint: Option<(&str, Rc<Value>)>, // (column name, value)
+        limit: Option<usize>,            // max number of rows to read
+        pred: &dyn Fn(&RowView) -> bool, // filter predicate
     ) -> Result<SearchResult, String> {
         let table = self
             .tables

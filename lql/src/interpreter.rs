@@ -141,6 +141,8 @@ impl<W: Write> Visitor<LQLValue> for Interpreter<W> {
                         // NOTE: Currently, if the table already exists, an error
                         // message will print, but the interpreter will continue.
                         writeln!(self.writer, "{}", e);
+                    } else {
+                        writeln!(self.writer, "Created table \"{}\"", table);
                     }
                     Ok(Rc::new(LQLValue::Ok))
                 }
@@ -159,11 +161,16 @@ impl<W: Write> Visitor<LQLValue> for Interpreter<W> {
                 }
                 Command::Search {
                     table,
-                    filter,
+                    hint,
                     cost_limit,
+                    predicate,
                 } => {
-                    // FIX: Command::Search does not match db.search() parameters.
-                    todo!("");
+                    let res = self.db.search(table, hint.clone(), *cost_limit, predicate);
+                    if let Ok(res) = res {
+                        write!(self.writer, "{}", res);
+                    } else {
+                        writeln!(self.writer, "No results");
+                    }
                     Ok(Rc::new(LQLValue::Ok))
                 }
             },
