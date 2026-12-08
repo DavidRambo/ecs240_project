@@ -1,4 +1,3 @@
-#![allow(unused)]
 use indexmap::IndexSet;
 use miette::{Error, miette};
 
@@ -73,7 +72,7 @@ impl<W: Write> Interpreter<W> {
     // Interprets a complete LQL script.
     pub fn execute(&mut self, script: Program) -> Result<(), miette::Error> {
         for prog in script.progs {
-            self.eval(&prog);
+            self.eval(&prog)?;
         }
         Ok(())
     }
@@ -85,7 +84,7 @@ impl<W: Write> Interpreter<W> {
             LQLProg::Stmt(stmt) => self.visit_stmt(stmt),
         }?;
 
-        writeln!(self.writer, "{}", res);
+        let _ = writeln!(self.writer, "{}", res);
 
         Ok(())
     }
@@ -117,7 +116,7 @@ impl<W: Write> Visitor<LQLValue> for Interpreter<W> {
     fn visit_stmt(&mut self, stmt: &Rc<Stmt>) -> Result<Rc<LQLValue>, miette::Error> {
         match stmt.as_ref() {
             // NOTE: The static checker will have confirmed the type, so the interpreter ignores it.
-            Stmt::Let { ty, name, value } => {
+            Stmt::Let { ty: _, name, value } => {
                 // Does the variable already exist?
                 let idx = self.vars.get_index_of(name).unwrap_or_else(|| {
                     // No, so try to create it and return its index.
@@ -140,9 +139,9 @@ impl<W: Write> Visitor<LQLValue> for Interpreter<W> {
                     if let Err(e) = self.db.create(table, fields.clone()) {
                         // NOTE: Currently, if the table already exists, an error
                         // message will print, but the interpreter will continue.
-                        writeln!(self.writer, "{}", e);
+                        let _ = writeln!(self.writer, "{}", e);
                     } else {
-                        writeln!(self.writer, "Created table \"{}\"", table);
+                        let _ = writeln!(self.writer, "Created table \"{}\"", table);
                     }
                     Ok(Rc::new(LQLValue::Ok))
                 }
@@ -152,11 +151,15 @@ impl<W: Write> Visitor<LQLValue> for Interpreter<W> {
                         .iter()
                         .map(|exp| self.expr_to_val(exp).expect("Invalid expression"))
                         .collect();
-                    self.db.insert(table, values);
+                    if let Err(msg) = self.db.insert(table, values) {
+                        return Err(miette!(msg));
+                    }
                     Ok(Rc::new(LQLValue::Ok))
                 }
                 Command::Index { table, column } => {
-                    self.db.index(table, column);
+                    if let Err(msg) = self.db.index(table, column) {
+                        return Err(miette!(msg));
+                    }
                     Ok(Rc::new(LQLValue::Ok))
                 }
                 Command::Search {
@@ -167,9 +170,9 @@ impl<W: Write> Visitor<LQLValue> for Interpreter<W> {
                 } => {
                     let res = self.db.search(table, hint.clone(), *cost_limit, predicate);
                     if let Ok(res) = res {
-                        write!(self.writer, "{}", res);
+                        let _ = write!(self.writer, "{}", res);
                     } else {
-                        writeln!(self.writer, "No results");
+                        let _ = writeln!(self.writer, "No results");
                     }
                     Ok(Rc::new(LQLValue::Ok))
                 }
@@ -434,7 +437,6 @@ fn eval_float_math(op: ast::MathOp, a: f64, b: f64) -> Result<Rc<LQLValue>, Erro
 #[cfg(test)]
 mod tests {
     use crate::ast::{BinOp, MathOp};
-    use crate::types::*;
 
     use super::*;
 
