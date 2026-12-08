@@ -1,3 +1,4 @@
+use std::fmt::Display;
 use std::fs;
 use std::path::Path;
 use std::{collections::HashMap, rc::Rc};
@@ -71,6 +72,30 @@ pub struct SearchResult {
     pub rows: Vec<Vec<Rc<Value>>>, // i.e. a Vec of an LQL Array
     pub scanned: usize,
     pub exhausted: bool,
+}
+
+impl Display for SearchResult {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        for row in &self.rows {
+            // Non-trailing comma separator code from: https://stackoverflow.com/a/37374330
+            let mut sep = "";
+            for val in row {
+                f.write_str(sep)?;
+                write!(f, "{}, ", val)?;
+                sep = ", ";
+            }
+            writeln!(f)?;
+        }
+
+        write!(f, "{} rows scanned. ", self.scanned)?;
+        if self.exhausted {
+            writeln!(f, "Table exhausted.")?;
+        } else {
+            writeln!(f, "Table not exhausted.")?;
+        }
+
+        Ok(())
+    }
 }
 
 #[derive(Debug, Default)]
