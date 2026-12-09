@@ -4,11 +4,12 @@ use miette::{Error, miette};
 use std::{
     io::{Stdout, Write},
     rc::Rc,
+    sync::Arc,
 };
 
 use crate::{
     ast::{self, CompOp},
-    db,
+    db, lexer,
     type_builders::*,
     types::*,
 };
@@ -85,6 +86,16 @@ impl<W: Write> Interpreter<W> {
         }?;
 
         let _ = writeln!(self.writer, "{}", res);
+
+        Ok(())
+    }
+
+    // Entrypoint for running the interpreter on LQL source code.
+    pub fn recv(&mut self, input: Arc<str>) -> Result<(), miette::Error> {
+        let mut lex = lexer::Lexer::new(&input);
+        let tokens = lex.tokenize();
+        // TODO: parse tokens
+        // TODO: call self.eval() on parse tree
 
         Ok(())
     }

@@ -2,6 +2,8 @@
 use std::{path::PathBuf, rc::Rc, sync::Arc};
 
 use clap::{Parser, Subcommand};
+use rustyline::error::ReadlineError;
+use rustyline::{DefaultEditor, EventHandler, KeyCode, KeyEvent, Modifiers, Result};
 
 use lql::{
     interpreter::Interpreter,
@@ -28,7 +30,7 @@ enum Commands {
     Check { filepath: PathBuf },
 }
 
-fn main() -> Result<(), Error> {
+fn main() -> Result<()> {
     // let input = Arc::from("Line 1 is okay.\nLine 2, however...  #");
     // let mut lex = Lexer::new(&input);
     // lex.tokenize();
@@ -40,11 +42,55 @@ fn main() -> Result<(), Error> {
     let cli = Cli::parse();
 
     match (cli.script, cli.checker) {
-        (None, None) => todo!("REPL"),
+        (None, None) => repl()?,
         (None, Some(script)) => todo!("Check script"),
         (Some(script), None) => {}
         (Some(_), Some(_)) => {
             unreachable!("clap handles when both interpreter and checker are called on a script")
+        }
+    }
+
+    Ok(())
+}
+
+// Runs an LQL REPL using rustyline.
+// It continues to accept input until a line terminates with a semicolon.
+fn repl() -> Result<()> {
+    let mut rdln = DefaultEditor::new()?;
+    let mut interp = Interpreter::new();
+    let mut input = String::new();
+
+    let mut prompt = "$> ";
+
+    println!("Entering the LQL REPL... Press <Ctrl-D> or type 'exit' to quit.\n");
+
+    loop {
+        // let readline = rdln.readline_with_initial("$> ", ("", ""));
+        let readline = rdln.readline(prompt);
+
+        match readline {
+            Ok(line) => {
+                input.push_str(&line);
+                if !line.ends_with(";") {
+                    if input.eq("exit") {
+                        return Ok(());
+                    }
+                    input.push('\n');
+                    prompt = "   ";
+                    continue;
+                }
+                // let query: Arc<str> = Arc::from(line);
+                // interp.recv(query);
+                println!("Full input: {}", &input);
+                input.clear();
+                prompt = "$> ";
+            }
+            Err(ReadlineError::Interrupted) => print!(""),
+            Err(ReadlineError::Eof) => break,
+            Err(err) => {
+                println!("Error: {}", err);
+                break;
+            }
         }
     }
 
