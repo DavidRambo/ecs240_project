@@ -72,6 +72,10 @@ fn repl() -> Result<()> {
             Ok(line) => {
                 input.push_str(&line);
                 if !line.ends_with(";") {
+                    if input.starts_with("#") {
+                        input.clear();
+                        continue; // Comments end with newlines and should be ignored.
+                    }
                     if input.eq("exit") {
                         return Ok(());
                     }
