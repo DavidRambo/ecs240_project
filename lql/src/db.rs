@@ -565,7 +565,7 @@ fn parse_col_type(text: &str) -> Result<Type, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::type_builders::{val_bool, val_float, val_int, val_str};
+    use crate::utils::{val_bool, val_float, val_int, val_str};
 
     fn photo_db() -> Db {
         let mut db = Db::new();

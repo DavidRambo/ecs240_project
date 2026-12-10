@@ -222,7 +222,7 @@ pub struct Program<'a> {
 
 #[cfg(test)]
 mod tests {
-    use crate::ast::build;
+    use crate::utils::*;
 
     use super::*;
 
@@ -234,15 +234,15 @@ mod tests {
 
     #[test]
     pub fn test_2d_array_container_dbg() {
-        let inner1 = vec![build::float(1.0), build::float(2.0)];
-        let arr1 = build::array(inner1, Type::Float);
+        let inner1 = vec![expr_float(1.0), expr_float(2.0)];
+        let arr1 = expr_array(inner1, Type::Float);
 
-        let inner2 = vec![build::float(3.0), build::float(4.0)];
-        let arr2 = build::array(inner2, Type::Float);
+        let inner2 = vec![expr_float(3.0), expr_float(4.0)];
+        let arr2 = expr_array(inner2, Type::Float);
 
         let outer = vec![arr1, arr2];
         let ty = Type::Array(Rc::new(Type::Array(Rc::new(Type::Float))));
-        let top_arr = build::array(outer, ty);
+        let top_arr = expr_array(outer, ty);
 
         let actual = format!("{:?}", top_arr);
         assert_eq!(

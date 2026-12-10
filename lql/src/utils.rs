@@ -53,3 +53,10 @@ pub fn expr_str(s: &str) -> Rc<Expr> {
 pub fn expr_var(s: &str) -> Rc<Expr> {
     Rc::new(Expr::Var(s.to_owned()))
 }
+
+pub fn expr_array(items: Vec<Rc<Expr>>, ty: Type) -> Rc<Expr> {
+    Rc::new(Expr::Array {
+        container: items,
+        ty: Rc::new(ty),
+    })
+}

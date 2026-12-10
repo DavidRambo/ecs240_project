@@ -1,6 +1,6 @@
 use std::rc::Rc;
 
-use crate::types::{Command, Expr, Literal, Stmt, Type};
+use crate::types::{Command, Expr, Stmt, Type};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum CompOp {
@@ -46,33 +46,6 @@ pub mod build {
     use crate::types::{Filter, Value};
 
     use super::*;
-
-    pub fn int(n: i64) -> Rc<Expr> {
-        Rc::new(Expr::Literal(Literal::Int(n)))
-    }
-
-    pub fn float(x: f64) -> Rc<Expr> {
-        Rc::new(Expr::Literal(Literal::Float(x)))
-    }
-
-    pub fn string(s: &str) -> Rc<Expr> {
-        Rc::new(Expr::Literal(Literal::Str(s.to_string())))
-    }
-
-    pub fn boolean(b: bool) -> Rc<Expr> {
-        Rc::new(Expr::Literal(Literal::Bool(b)))
-    }
-
-    pub fn var(name: &str) -> Rc<Expr> {
-        Rc::new(Expr::Var(name.to_string()))
-    }
-
-    pub fn array(items: Vec<Rc<Expr>>, ty: Type) -> Rc<Expr> {
-        Rc::new(Expr::Array {
-            container: items,
-            ty: Rc::new(ty),
-        })
-    }
 
     pub fn bin(op: BinOp, left: &Rc<Expr>, right: &Rc<Expr>) -> Rc<Expr> {
         Rc::new(Expr::Binary {

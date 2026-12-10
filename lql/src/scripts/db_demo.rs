@@ -1,7 +1,7 @@
 use lql::{
     db::{Db, RowView},
-    type_builders::{val_float, val_int, val_str},
     types::{Column, Type},
+    utils::{val_float, val_int, val_str},
 };
 
 fn main() {
