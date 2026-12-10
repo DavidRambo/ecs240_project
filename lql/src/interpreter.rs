@@ -72,7 +72,7 @@ impl Interpreter<Vec<u8>> {
 
 impl<W: Write> Interpreter<W> {
     // Interprets a complete LQL script.
-    pub fn execute(&mut self, script: Program) -> Result<(), miette::Error> {
+    pub fn run(&mut self, script: Program) -> Result<(), miette::Error> {
         for prog in script.progs {
             self.eval(&prog)?;
         }
@@ -96,7 +96,7 @@ impl<W: Write> Interpreter<W> {
         let mut lex = lexer::Lexer::new(&input);
         let tokens = lex.tokenize();
         // TODO: parse tokens
-        // TODO: call self.eval() on parse tree
+        // TODO: call self.run() on parse tree
 
         Ok(())
     }
@@ -583,7 +583,7 @@ mod tests {
             progs: vec![line1, line2],
         };
         let mut interp = Interpreter::new_tester(None);
-        assert!(interp.execute(prog).is_ok());
+        assert!(interp.run(prog).is_ok());
         assert_eq!("Ok\n3\n", interp.get_output_str().unwrap());
     }
 }

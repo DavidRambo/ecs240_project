@@ -42,7 +42,7 @@ fn main() -> miette::Result<()> {
     match (cli.script, cli.checker) {
         (None, None) => repl()?,
         (None, Some(script)) => todo!("Check script"),
-        (Some(script), None) => interpret_script(&script)?,
+        (Some(script), None) => run_script(&script)?,
         (Some(_), Some(_)) => {
             unreachable!("clap handles when both interpreter and checker are called on a script")
         }
@@ -97,7 +97,7 @@ fn repl() -> miette::Result<()> {
     Ok(())
 }
 
-fn interpret_script(script: &PathBuf) -> miette::Result<()> {
+fn run_script(script: &PathBuf) -> miette::Result<()> {
     let source = fs::read_to_string(script)
         .into_diagnostic()
         .wrap_err_with(|| format!("reading {}", script.display()))?;
