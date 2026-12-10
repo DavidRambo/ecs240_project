@@ -1,16 +1,14 @@
-#![allow(unused)]
-use std::{path::PathBuf, rc::Rc, sync::Arc};
+use std::fs;
+use std::{path::PathBuf, sync::Arc};
 
 use clap::{Parser, Subcommand};
+use rustyline::DefaultEditor;
 use rustyline::error::ReadlineError;
-use rustyline::{DefaultEditor, EventHandler, KeyCode, KeyEvent, Modifiers, Result};
 
-use lql::{
-    interpreter::Interpreter,
-    lexer::Lexer,
-    types::{Expr, LQLProg, Literal},
-};
-use miette::Error;
+use lql::interpreter::Interpreter;
+use miette::{Context, IntoDiagnostic, miette};
+
+// pub type Result<T> = miette::Result<T>;
 
 #[derive(Debug, Parser)]
 #[command(name = "lql")]
@@ -30,7 +28,7 @@ enum Commands {
     Check { filepath: PathBuf },
 }
 
-fn main() -> Result<()> {
+fn main() -> miette::Result<()> {
     // let input = Arc::from("Line 1 is okay.\nLine 2, however...  #");
     // let mut lex = Lexer::new(&input);
     // lex.tokenize();
@@ -44,7 +42,7 @@ fn main() -> Result<()> {
     match (cli.script, cli.checker) {
         (None, None) => repl()?,
         (None, Some(script)) => todo!("Check script"),
-        (Some(script), None) => {}
+        (Some(script), None) => interpret_script(&script)?,
         (Some(_), Some(_)) => {
             unreachable!("clap handles when both interpreter and checker are called on a script")
         }
@@ -55,8 +53,8 @@ fn main() -> Result<()> {
 
 // Runs an LQL REPL using rustyline.
 // It continues to accept input until a line terminates with a semicolon.
-fn repl() -> Result<()> {
-    let mut rdln = DefaultEditor::new()?;
+fn repl() -> miette::Result<()> {
+    let mut rdln = DefaultEditor::new().into_diagnostic()?;
     let mut interp = Interpreter::new();
     let mut input = String::new();
 
@@ -83,20 +81,26 @@ fn repl() -> Result<()> {
                     prompt = "   ";
                     continue;
                 }
-                // let query: Arc<str> = Arc::from(line);
-                // interp.recv(query);
-                println!("Full input: {}", &input);
+                let query: Arc<str> = Arc::from(line);
+                interp.recv(query)?;
                 input.clear();
                 prompt = "$> ";
             }
             Err(ReadlineError::Interrupted) => print!(""),
             Err(ReadlineError::Eof) => break,
             Err(err) => {
-                println!("Error: {}", err);
-                break;
+                return Err(miette!("readline: {err}"));
             }
         }
     }
 
     Ok(())
+}
+
+fn interpret_script(script: &PathBuf) -> miette::Result<()> {
+    let source = fs::read_to_string(&script)
+        .into_diagnostic()
+        .wrap_err_with(|| format!("reading {}", script.display()))?;
+    let source = Arc::from(source);
+    Interpreter::new().recv(source)
 }
