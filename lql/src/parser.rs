@@ -101,6 +101,12 @@ impl<'src> Parser<'src> {
                 TokenType::Insert => {
                     self.insert()
                 }
+                TokenType::Identifier(name) => {
+                    // consume terminal identifier
+                    self.go_next();
+
+                    self.assign(name)
+                }
                 _ => {
                     Err("Invalid Statement")
                 }
@@ -108,6 +114,17 @@ impl<'src> Parser<'src> {
         } else {
             Err("Invalid Program End")
         }
+    }
+
+    pub fn parse_expression(&mut self) -> (ParseResult<Expr>, ParseResult<Type>) {
+        // match self.peak_next(0) {
+        //     Integer()
+        //     _ => {
+        //         Err("Invalid expression found")
+        //     }
+        // }
+        
+        (Err("parse_expression not implemented"), Err("parse_expression not implemented"))
     }
 
     pub fn parse_fields<T>(&mut self, callback: impl Fn(&mut Self) -> ParseResult<T>) -> ParseResult<Vec<T>> {
@@ -308,6 +325,22 @@ impl<'src> Parser<'src> {
         
     }
 
+    pub fn assign(&mut self, name: &str) -> ParseResult<Stmt> {
+        match self.peak_next(0)? {
+            TokenType::Equal => {
+                // consume equal token
+                self.go_next();
+                
+                let (expression, expr_type) = self.parse_expression();
+                let statement = Stmt::Let { ty: expr_type?, name: name.to_string(), value: expression ?};
+                Ok(statement)
+            }
+            _ => {
+                Err("Expected assignment operator '=' ")
+            }
+        }
+    }
+
     pub fn lexer_ast_type_conversion(&mut self, input_type: TokenType) -> ParseResult<Type> {
         match input_type {
             TokenType::ColumnInt => {
@@ -405,6 +438,29 @@ fn basic_multi_statement_types() -> Result<(), Box<dyn std::error::Error>> {
 #[test]
 fn basic_insert_columns_only() -> Result<(), Box<dyn std::error::Error>> {
     let src_str: &Arc<str> = &Arc::from("Insert book (id, name) Values ();");
+
+    let mut lexer = Lexer::new(src_str);
+    let tokens: Vec<Token<'_>> = lexer.tokenize();
+
+    for token in tokens {
+        println!("{:?}", token.token);
+    }
+
+    println!("");
+    println!("PARSING");
+    let mut parser = Parser::new(src_str);
+    let parse_result = parser.parse()?;
+
+    for statement in parse_result.statements {
+        println!("{:?}", statement);
+    }
+
+    Ok(())
+}
+
+#[test]
+fn basic_assign_test() -> Result<(), Box<dyn std::error::Error>> {
+    let src_str: &Arc<str> = &Arc::from("variable = 10;");
 
     let mut lexer = Lexer::new(src_str);
     let tokens: Vec<Token<'_>> = lexer.tokenize();
