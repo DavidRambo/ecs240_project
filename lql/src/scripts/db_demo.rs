@@ -1,6 +1,7 @@
 use lql::{
-    db::{ColType, Column, Db, RowView},
+    db::{Db, RowView},
     type_builders::{val_float, val_int, val_str},
+    types::{Column, Type},
 };
 
 fn main() {
@@ -12,17 +13,17 @@ fn main() {
             vec![
                 Column {
                     name: "id".to_string(),
-                    ty: ColType::Int,
+                    ty: Type::Int,
                     primary: true,
                 },
                 Column {
                     name: "tag".to_string(),
-                    ty: ColType::Str,
+                    ty: Type::Str,
                     primary: false,
                 },
                 Column {
                     name: "score".to_string(),
-                    ty: ColType::Float,
+                    ty: Type::Float,
                     primary: false,
                 },
             ],

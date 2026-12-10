@@ -1,9 +1,6 @@
 //! Contains the types involved in LQL.
 
-use crate::{
-    ast::CompOp,
-    db::{ColType, Column},
-};
+use crate::ast::CompOp;
 use miette::miette;
 use std::{
     fmt::{self, Display},
@@ -54,18 +51,34 @@ impl Display for Literal {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, PartialOrd)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Value {
     Literal(Literal),
-    Array(Vec<Rc<Value>>),
+    Array { vec: Vec<Rc<Value>>, ty: Rc<Type> },
+}
+
+impl PartialOrd for Value {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        match (self, other) {
+            (Value::Literal(a), Value::Literal(b)) => a.partial_cmp(b),
+            (Value::Array { vec: vec1, ty: ty1 }, Value::Array { vec: vec2, ty: ty2 }) => {
+                if ty1 != ty2 {
+                    return None;
+                }
+                vec1.partial_cmp(vec2)
+            }
+            _ => None,
+        }
+    }
 }
 
 impl Display for Value {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Value::Literal(literal) => write!(f, "{}", literal),
-            Value::Array(values) => write!(f, "Array({:?})", values),
+            // Value::Array(values) => write!(f, "Array({:?})", values.vec),
             // LQLValue::Value(Value::Table(table)) => write!(f, "Table: todo!(add a `name` field to Table)"),
+            Value::Array { vec, ty: _ } => write!(f, "Array({:?})", vec),
         }
     }
 }
@@ -78,15 +91,20 @@ impl Value {
         }
     }
 
-    pub fn col_type(&self) -> ColType {
+    // Returns the Value's type, which is used to check
+    // against the declared type of Column in db.insert().
+    pub fn get_type(&self) -> Type {
         match self {
             Value::Literal(literal) => match literal {
-                Literal::Int(_) => ColType::Int,
-                Literal::Float(_) => ColType::Float,
-                Literal::Str(_) => ColType::Str,
-                Literal::Bool(_) => ColType::Bool,
+                Literal::Int(_) => Type::Int,
+                Literal::Float(_) => Type::Float,
+                Literal::Str(_) => Type::Str,
+                Literal::Bool(_) => Type::Bool,
             },
-            Value::Array(_) => ColType::Array,
+            Value::Array { vec: _, ty } => Type::Array(
+                // FIX: Needs to work with empty Vec as well.
+                Rc::clone(ty),
+            ),
         }
     }
 }
@@ -137,6 +155,13 @@ pub struct Filter {
     pub col_name: String,
     pub comp_op: CompOp,
     pub target: Rc<Value>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Column {
+    pub name: String,
+    pub ty: Type,
+    pub primary: bool,
 }
 
 #[derive(Clone)]

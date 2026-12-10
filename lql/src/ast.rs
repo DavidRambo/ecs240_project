@@ -28,13 +28,6 @@ pub enum BinOp {
     MathOp(MathOp),
 }
 
-#[derive(Debug, Clone, PartialEq)]
-pub struct Field {
-    pub name: String,
-    pub ty: Type,
-    pub primary: bool,
-}
-
 #[derive(Clone)]
 pub enum LQLProg<'a> {
     Expr(Rc<Expr>),
@@ -47,12 +40,10 @@ pub struct Program<'a> {
 }
 
 pub mod build {
+    use crate::types::Column;
     use std::rc::Rc;
 
-    use crate::{
-        db::Column,
-        types::{Filter, Value},
-    };
+    use crate::types::{Filter, Value};
 
     use super::*;
 
@@ -88,8 +79,8 @@ pub mod build {
         }
     }
 
-    pub fn field(name: &str, ty: Type, primary: bool) -> Field {
-        Field {
+    pub fn field(name: &str, ty: Type, primary: bool) -> Column {
+        Column {
             name: name.to_string(),
             ty,
             primary,

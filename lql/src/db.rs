@@ -3,23 +3,7 @@ use std::fs;
 use std::path::Path;
 use std::{collections::HashMap, rc::Rc};
 
-use crate::types::{Literal, Value};
-
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub enum ColType {
-    Int,
-    Float,
-    Str,
-    Bool,
-    Array,
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct Column {
-    pub name: String,
-    pub ty: ColType,
-    pub primary: bool,
-}
+use crate::types::{Column, Literal, Type, Value};
 
 pub struct RowView<'a> {
     columns: &'a [Column],
@@ -139,12 +123,12 @@ impl Db {
             ));
         }
         for (col, val) in table.columns.iter().zip(row.iter()) {
-            if col.ty != val.col_type() {
+            if col.ty != val.get_type() {
                 return Err(format!(
                     "column {} expects {:?} but received {:?}",
                     col.name,
                     col.ty,
-                    val.col_type()
+                    val.get_type()
                 ));
             }
         }
@@ -245,12 +229,12 @@ impl Db {
         let mut resolved = Vec::new();
         for (col, val) in &assignments {
             let i = table.col_index(col)?;
-            if table.columns[i].ty != val.col_type() {
+            if table.columns[i].ty != val.get_type() {
                 return Err(format!(
                     "column {} expects {:?} but got {:?}",
                     col,
                     table.columns[i].ty,
-                    val.col_type()
+                    val.get_type()
                 ));
             }
             resolved.push((i, val.clone()));
@@ -314,6 +298,7 @@ impl Db {
                 .iter()
                 .map(|c| format!("{}:{:?}:{}", c.name, c.ty, if c.primary { 1 } else { 0 }))
                 .collect();
+            println!(">>> columns: {:?}", columns);
             text.push_str(&columns.join("\t"));
             text.push('\n');
             let mut indexed: Vec<&str> = table.indexes.keys().map(|k| k.as_str()).collect();
@@ -539,14 +524,21 @@ fn decode_field(text: &str) -> Result<Rc<Value>, String> {
     Ok(value)
 }
 
-fn parse_col_type(text: &str) -> Result<ColType, String> {
+fn parse_col_type(text: &str) -> Result<Type, String> {
     match text {
-        "Int" => Ok(ColType::Int),
-        "Float" => Ok(ColType::Float),
-        "Str" => Ok(ColType::Str),
-        "Bool" => Ok(ColType::Bool),
-        "Array" => Ok(ColType::Array),
-        other => Err(format!("unknown column type {}", other)),
+        "Int" => Ok(Type::Int),
+        "Float" => Ok(Type::Float),
+        "Str" => Ok(Type::Str),
+        "Bool" => Ok(Type::Bool),
+        other => {
+            if other.starts_with("Array(") {
+                Ok(Type::Array(Rc::new(parse_col_type(
+                    &text[6..text.len() - 1],
+                )?)))
+            } else {
+                Err(format!("unknown column type {}", other))
+            }
+        }
     }
 }
 
@@ -572,12 +564,12 @@ mod tests {
             vec![
                 Column {
                     name: "id".to_string(),
-                    ty: ColType::Int,
+                    ty: Type::Int,
                     primary: true,
                 },
                 Column {
                     name: "tag".to_string(),
-                    ty: ColType::Str,
+                    ty: Type::Str,
                     primary: false,
                 },
             ],
@@ -676,32 +668,33 @@ mod tests {
             vec![
                 Column {
                     name: "id".to_string(),
-                    ty: ColType::Int,
+                    ty: Type::Int,
                     primary: true,
                 },
                 Column {
                     name: "text".to_string(),
-                    ty: ColType::Str,
+                    ty: Type::Str,
                     primary: false,
                 },
                 Column {
                     name: "score".to_string(),
-                    ty: ColType::Float,
+                    ty: Type::Float,
                     primary: false,
                 },
                 Column {
                     name: "flag".to_string(),
-                    ty: ColType::Bool,
+                    ty: Type::Bool,
                     primary: false,
                 },
                 Column {
                     name: "vec".to_string(),
-                    ty: ColType::Array,
+                    ty: Type::Array(Rc::new(Type::Float)),
                     primary: false,
                 },
             ],
         )
         .unwrap();
+
         db.insert(
             "Note",
             vec![
@@ -718,6 +711,7 @@ mod tests {
             ],
         )
         .unwrap();
+
         db.insert(
             "Note",
             vec![
@@ -729,6 +723,7 @@ mod tests {
             ],
         )
         .unwrap();
+
         db.index("Note", "id").unwrap();
         assert_eq!(db.save(&dir).unwrap(), 1);
 

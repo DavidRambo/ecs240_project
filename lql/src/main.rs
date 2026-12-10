@@ -98,7 +98,7 @@ fn repl() -> miette::Result<()> {
 }
 
 fn interpret_script(script: &PathBuf) -> miette::Result<()> {
-    let source = fs::read_to_string(&script)
+    let source = fs::read_to_string(script)
         .into_diagnostic()
         .wrap_err_with(|| format!("reading {}", script.display()))?;
     let source = Arc::from(source);

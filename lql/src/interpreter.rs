@@ -258,7 +258,7 @@ impl<W: Write> Visitor<LQLValue> for Interpreter<W> {
         };
 
         if match (&lhs.as_ref(), &rhs.as_ref()) {
-            (Value::Array(a), Value::Array(b)) => {
+            (Value::Array { vec: a, ty: _ }, Value::Array { vec: b, ty: _ }) => {
                 if matches!(op, ast::CompOp::Eq) {
                     if a.len() != b.len() {
                         return Ok(Rc::new(new_bool(false)));
@@ -384,7 +384,10 @@ impl<W: Write> Visitor<LQLValue> for Interpreter<W> {
                     items.push(Rc::clone(next_item));
                 }
 
-                Ok(Rc::new(LQLValue::Value(Rc::new(Value::Array(items)))))
+                Ok(Rc::new(LQLValue::Value(Rc::new(Value::Array {
+                    vec: items,
+                    ty: todo!("Fill in Array type"),
+                }))))
             }
             _ => unreachable!("visit_array() should only ever be called on an ast::Expr::Array"),
         }
