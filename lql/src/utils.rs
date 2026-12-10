@@ -1,3 +1,4 @@
+// Helper methods for constructing various LQL types.
 use crate::types::*;
 use std::rc::Rc;
 

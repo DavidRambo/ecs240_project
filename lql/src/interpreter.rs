@@ -11,8 +11,8 @@ use crate::{
     ast::{self, CompOp},
     db::{self, RowView},
     lexer,
-    type_builders::*,
     types::*,
+    utils::*,
 };
 
 pub struct Interpreter<W: Write> {
