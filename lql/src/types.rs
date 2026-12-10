@@ -101,10 +101,7 @@ impl Value {
                 Literal::Str(_) => Type::Str,
                 Literal::Bool(_) => Type::Bool,
             },
-            Value::Array { vec: _, ty } => Type::Array(
-                // FIX: Needs to work with empty Vec as well.
-                Rc::clone(ty),
-            ),
+            Value::Array { vec: _, ty } => Type::Array(Rc::clone(ty)),
         }
     }
 }
@@ -130,7 +127,6 @@ impl Display for LQLValue {
 impl LQLValue {
     // Returns the contained Value if there is one.
     pub fn get_value(&self) -> Result<&Rc<Value>, miette::Error> {
-        // TODO: Change from ref to Rc?
         match self {
             LQLValue::Value(v) => Ok(v),
             _ => Err(miette!("Invalid LQLValue type: {}", self)),
