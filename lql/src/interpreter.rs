@@ -196,7 +196,10 @@ impl<W: Write> Visitor<LQLValue> for Interpreter<W> {
     fn visit_expr(&mut self, expr: &Rc<Expr>) -> Result<Rc<LQLValue>, miette::Error> {
         match expr.as_ref() {
             Expr::Literal(literal) => self.visit_literal(literal.clone()),
-            Expr::Array(_) => self.visit_array(expr),
+            Expr::Array {
+                container: _,
+                ty: _,
+            } => self.visit_array(expr),
             Expr::Binary { op, left, right } => match op {
                 ast::BinOp::CompOp(comp_op) => self.visit_comparison(*comp_op, left, right),
                 ast::BinOp::MathOp(math_op) => self.visit_mathop(*math_op, left, right),
@@ -258,7 +261,16 @@ impl<W: Write> Visitor<LQLValue> for Interpreter<W> {
         };
 
         if match (&lhs.as_ref(), &rhs.as_ref()) {
-            (Value::Array { vec: a, ty: _ }, Value::Array { vec: b, ty: _ }) => {
+            (
+                Value::Array {
+                    container: a,
+                    ty: _,
+                },
+                Value::Array {
+                    container: b,
+                    ty: _,
+                },
+            ) => {
                 if matches!(op, ast::CompOp::Eq) {
                     if a.len() != b.len() {
                         return Ok(Rc::new(new_bool(false)));
@@ -373,10 +385,10 @@ impl<W: Write> Visitor<LQLValue> for Interpreter<W> {
 
     fn visit_array(&mut self, arr: &Rc<Expr>) -> Result<Rc<LQLValue>, miette::Error> {
         match arr.as_ref() {
-            Expr::Array(nodes) => {
+            Expr::Array { container, ty } => {
                 let mut items: Vec<Rc<Value>> = Vec::new();
 
-                for node in nodes {
+                for node in container {
                     let eval_expr = self.visit_expr(node)?;
                     let LQLValue::Value(next_item) = eval_expr.as_ref() else {
                         return Err(miette!("Can only add Value type to Arrays"));
@@ -385,8 +397,8 @@ impl<W: Write> Visitor<LQLValue> for Interpreter<W> {
                 }
 
                 Ok(Rc::new(LQLValue::Value(Rc::new(Value::Array {
-                    vec: items,
-                    ty: todo!("Fill in Array type"),
+                    container: items,
+                    ty: Rc::clone(ty),
                 }))))
             }
             _ => unreachable!("visit_array() should only ever be called on an ast::Expr::Array"),
@@ -543,12 +555,14 @@ mod tests {
         // [1, 2, 3] == [1, 2, 3]
         let prog = Rc::new(LQLProg::Expr(Rc::new(Expr::Binary {
             op: BinOp::CompOp(ast::CompOp::Eq),
-            left: (Rc::new(Expr::Array(
-                vec![expr_int(1), expr_int(2), expr_int(3)].into(),
-            ))),
-            right: (Rc::new(Expr::Array(
-                vec![expr_int(1), expr_int(2), expr_int(3)].into(),
-            ))),
+            left: (Rc::new(Expr::Array {
+                container: vec![expr_int(1), expr_int(2), expr_int(3)].into(),
+                ty: Rc::new(Type::Int),
+            })),
+            right: (Rc::new(Expr::Array {
+                container: vec![expr_int(1), expr_int(2), expr_int(3)].into(),
+                ty: Rc::new(Type::Int),
+            })),
         })));
         let mut interp = Interpreter::new_tester(None);
         assert!(interp.eval(&prog).is_ok());
@@ -560,12 +574,14 @@ mod tests {
         // [1, 2, 3] == [1, 2, 3]
         let prog = Rc::new(LQLProg::Expr(Rc::new(Expr::Binary {
             op: BinOp::MathOp(MathOp::Sub),
-            left: (Rc::new(Expr::Array(
-                vec![expr_int(1), expr_int(2), expr_int(3)].into(),
-            ))),
-            right: (Rc::new(Expr::Array(
-                vec![expr_int(1), expr_int(2), expr_int(3)].into(),
-            ))),
+            left: (Rc::new(Expr::Array {
+                container: vec![expr_int(1), expr_int(2), expr_int(3)].into(),
+                ty: Rc::new(Type::Int),
+            })),
+            right: (Rc::new(Expr::Array {
+                container: vec![expr_int(1), expr_int(2), expr_int(3)].into(),
+                ty: Rc::new(Type::Int),
+            })),
         })));
         let mut interp = Interpreter::new_tester(None);
         assert!(interp.eval(&prog).is_err());

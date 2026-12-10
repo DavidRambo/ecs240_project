@@ -420,9 +420,12 @@ fn encode(value: &Value) -> String {
             Literal::Str(s) => format!("s{}", escape(s)),
             Literal::Bool(b) => format!("b{}", b),
         },
-        Value::Array(items) => {
+        Value::Array {
+            container: items,
+            ty: _,
+        } => {
             let parts: Vec<String> = items.iter().map(|arg0: &Rc<Value>| encode(arg0)).collect();
-            format!("a[{}]", parts.join(","))
+            format!("a[{}]", parts.join(",")) // TODO: Check that this still works with typed arrays.
         }
     }
 }
@@ -487,6 +490,7 @@ fn decode(chars: &[char], pos: &mut usize) -> Result<Rc<Value>, String> {
         's' => Ok(Rc::new(Value::Literal(Literal::Str(read_escaped(
             chars, pos,
         ))))),
+        // FIX: This no longer works with typed Arrays.
         'a' => {
             if chars.get(*pos) != Some(&'[') {
                 return Err("array must start with [".to_string());
@@ -495,7 +499,10 @@ fn decode(chars: &[char], pos: &mut usize) -> Result<Rc<Value>, String> {
             let mut items = Vec::new();
             if chars.get(*pos) == Some(&']') {
                 *pos += 1;
-                return Ok(Rc::new(Value::Array(items)));
+                return Ok(Rc::new(Value::Array {
+                    container: items,
+                    ty: todo!("decode the type"),
+                }));
             }
             loop {
                 items.push(decode(chars, pos)?);
@@ -508,7 +515,10 @@ fn decode(chars: &[char], pos: &mut usize) -> Result<Rc<Value>, String> {
                     _ => return Err("array is not closed".to_string()),
                 }
             }
-            Ok(Rc::new(Value::Array(items)))
+            Ok(Rc::new(Value::Array {
+                container: items,
+                ty: todo!("decode the type"),
+            }))
         }
         other => Err(format!("unknown value tag {}", other)),
     }
@@ -702,11 +712,19 @@ mod tests {
                 val_str("tab\there, [x]\nline \\ end"),
                 val_float(0.5),
                 val_bool(true),
-                Value::Array(vec![
-                    val_float(1.0),
-                    val_str("a,b]"),
-                    Value::Array(vec![val_int(2)]).into(),
-                ])
+                // WARN: This Array is an invalid expression b/c it contains mixed items.
+                Value::Array {
+                    container: vec![
+                        val_float(1.0),
+                        val_str("a,b]"),
+                        Value::Array {
+                            container: vec![val_int(2)],
+                            ty: Rc::new(Type::Int),
+                        }
+                        .into(),
+                    ],
+                    ty: Rc::new(Type::Float),
+                }
                 .into(),
             ],
         )
@@ -719,7 +737,11 @@ mod tests {
                 val_str(&String::new()),
                 val_float(-1e-7),
                 val_bool(false),
-                Value::Array(vec![]).into(),
+                Value::Array {
+                    container: vec![],
+                    ty: Rc::new(Type::Int),
+                }
+                .into(),
             ],
         )
         .unwrap();

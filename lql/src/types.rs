@@ -1,13 +1,17 @@
 //! Contains the types involved in LQL.
+//!
+//! The parser creates structured syntax trees with Stmt and Expr as top-level nodes.
+//! These are the two enum variants of an LQLProg. The parser puts these nodes in a
+//! Program, which contains a Vec<LQLProg>.
+//!
+//! The interpreter evaluates an LQLProg to an LQLValue.
 
-use crate::ast::CompOp;
+use crate::ast::{BinOp, CompOp};
 use miette::miette;
 use std::{
     fmt::{self, Display},
     rc::Rc,
 };
-
-use crate::ast::BinOp;
 
 // TODO: switch String out for &'src str or Rc<String>
 
@@ -27,7 +31,7 @@ impl Display for Type {
             Type::Float => write!(f, "Float"),
             Type::Str => write!(f, "String"),
             Type::Bool => write!(f, "Bool"),
-            Type::Array(inner) => write!(f, "Array({})", inner),
+            Type::Array(inner) => write!(f, "Array<{}>", inner),
         }
     }
 }
@@ -54,14 +58,26 @@ impl Display for Literal {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Value {
     Literal(Literal),
-    Array { vec: Vec<Rc<Value>>, ty: Rc<Type> },
+    Array {
+        container: Vec<Rc<Value>>,
+        ty: Rc<Type>,
+    },
 }
 
 impl PartialOrd for Value {
     fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
         match (self, other) {
             (Value::Literal(a), Value::Literal(b)) => a.partial_cmp(b),
-            (Value::Array { vec: vec1, ty: ty1 }, Value::Array { vec: vec2, ty: ty2 }) => {
+            (
+                Value::Array {
+                    container: vec1,
+                    ty: ty1,
+                },
+                Value::Array {
+                    container: vec2,
+                    ty: ty2,
+                },
+            ) => {
                 if ty1 != ty2 {
                     return None;
                 }
@@ -76,9 +92,7 @@ impl Display for Value {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Value::Literal(literal) => write!(f, "{}", literal),
-            // Value::Array(values) => write!(f, "Array({:?})", values.vec),
-            // LQLValue::Value(Value::Table(table)) => write!(f, "Table: todo!(add a `name` field to Table)"),
-            Value::Array { vec, ty: _ } => write!(f, "Array({:?})", vec),
+            Value::Array { container: vec, ty } => write!(f, "Array<{}>({:?})", ty, vec),
         }
     }
 }
@@ -101,7 +115,7 @@ impl Value {
                 Literal::Str(_) => Type::Str,
                 Literal::Bool(_) => Type::Bool,
             },
-            Value::Array { vec: _, ty } => Type::Array(Rc::clone(ty)),
+            Value::Array { container: _, ty } => Type::Array(Rc::clone(ty)),
         }
     }
 }
@@ -138,7 +152,10 @@ impl LQLValue {
 pub enum Expr {
     Literal(Literal),
     Var(String),
-    Array(Vec<Rc<Expr>>),
+    Array {
+        container: Vec<Rc<Expr>>,
+        ty: Rc<Type>,
+    },
     Binary {
         op: BinOp,
         left: Rc<Expr>,
@@ -201,4 +218,36 @@ pub enum LQLProg<'a> {
 #[derive(Clone)]
 pub struct Program<'a> {
     pub progs: Vec<Rc<LQLProg<'a>>>,
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::ast::build;
+
+    use super::*;
+
+    #[test]
+    pub fn test_2d_array_type_display() {
+        let ty = Rc::new(Type::Array(Rc::new(Type::Array(Rc::new(Type::Float)))));
+        assert_eq!("Array<Array<Float>>", ty.to_string());
+    }
+
+    #[test]
+    pub fn test_2d_array_container_dbg() {
+        let inner1 = vec![build::float(1.0), build::float(2.0)];
+        let arr1 = build::array(inner1, Type::Float);
+
+        let inner2 = vec![build::float(3.0), build::float(4.0)];
+        let arr2 = build::array(inner2, Type::Float);
+
+        let outer = vec![arr1, arr2];
+        let ty = Type::Array(Rc::new(Type::Array(Rc::new(Type::Float))));
+        let top_arr = build::array(outer, ty);
+
+        let actual = format!("{:?}", top_arr);
+        assert_eq!(
+            "Array { container: [Array { container: [Literal(Float(1.0)), Literal(Float(2.0))], ty: Float }, Array { container: [Literal(Float(3.0)), Literal(Float(4.0))], ty: Float }], ty: Array(Array(Float)) }",
+            actual
+        );
+    }
 }
