@@ -50,8 +50,8 @@ pub mod build {
     use std::rc::Rc;
 
     use crate::{
-        db::{Column, RowView},
-        types::Value,
+        db::Column,
+        types::{Filter, Value},
     };
 
     use super::*;
@@ -120,13 +120,13 @@ pub mod build {
     pub fn search<'a>(
         table: &'a str,
         hint: Option<(&'a str, Rc<Value>)>,
-        predicate: &'a dyn Fn(&RowView) -> bool,
+        filter: Option<Rc<Filter>>,
         cost_limit: Option<usize>,
     ) -> Stmt<'a> {
         Stmt::Command(Command::Search {
             table,
             hint,
-            predicate,
+            filter,
             cost_limit,
         })
     }

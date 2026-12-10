@@ -1,6 +1,9 @@
 //! Contains the types involved in LQL.
 
-use crate::db::{ColType, Column, RowView};
+use crate::{
+    ast::CompOp,
+    db::{ColType, Column},
+};
 use miette::miette;
 use std::{
     fmt::{self, Display},
@@ -129,6 +132,13 @@ pub enum Expr {
     },
 }
 
+#[derive(Clone, Debug)]
+pub struct Filter {
+    pub col_name: String,
+    pub comp_op: CompOp,
+    pub target: Rc<Value>,
+}
+
 #[derive(Clone)]
 pub enum Command<'a> {
     Create {
@@ -146,7 +156,7 @@ pub enum Command<'a> {
     Search {
         table: &'a str,
         hint: Option<(&'a str, Rc<Value>)>,
-        predicate: &'a dyn Fn(&RowView) -> bool,
+        filter: Option<Rc<Filter>>,
         cost_limit: Option<usize>,
     },
 }

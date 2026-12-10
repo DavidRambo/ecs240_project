@@ -9,7 +9,8 @@ use std::{
 
 use crate::{
     ast::{self, CompOp},
-    db, lexer,
+    db::{self, RowView},
+    lexer,
     type_builders::*,
     types::*,
 };
@@ -177,9 +178,10 @@ impl<W: Write> Visitor<LQLValue> for Interpreter<W> {
                     table,
                     hint,
                     cost_limit,
-                    predicate,
+                    filter,
                 } => {
-                    let res = self.db.search(table, hint.clone(), *cost_limit, predicate);
+                    let predicate = create_predicate(filter.clone());
+                    let res = self.db.search(table, hint.clone(), *cost_limit, &predicate);
                     if let Ok(res) = res {
                         let _ = write!(self.writer, "{}", res);
                     } else {
@@ -386,6 +388,24 @@ impl<W: Write> Visitor<LQLValue> for Interpreter<W> {
             }
             _ => unreachable!("visit_array() should only ever be called on an ast::Expr::Array"),
         }
+    }
+}
+
+fn create_predicate(filter: Option<Rc<Filter>>) -> Box<dyn Fn(&RowView) -> bool> {
+    match filter {
+        Some(f) => Box::new(move |row: &RowView| -> bool {
+            let actual = row.get(&f.col_name);
+            match f.comp_op {
+                CompOp::Lt => actual < f.target,
+                CompOp::Gt => actual > f.target,
+                CompOp::Le => actual <= f.target,
+                CompOp::Ge => actual >= f.target,
+                CompOp::Eq => actual == f.target,
+                CompOp::Ne => actual != f.target,
+                _ => panic!("Cannot filter with boolean AND and OR operators"),
+            }
+        }),
+        None => Box::new(|_row: &RowView| true),
     }
 }
 
