@@ -193,17 +193,8 @@ impl<W: Write> Visitor<LQLValue> for Interpreter<W> {
 
     fn visit_expr(&mut self, expr: &Rc<Expr>) -> Result<Rc<LQLValue>, miette::Error> {
         match expr.as_ref() {
-            // TODO: Change Literal to Rc<Literal>?
             Expr::Literal(literal) => self.visit_literal(literal.clone()),
-            Expr::Array(vec_of_items) => {
-                let mut inner_vec = vec![];
-                for item in vec_of_items {
-                    let lqlval = self.visit_expr(item)?;
-                    inner_vec.push(Rc::clone(lqlval.get_value()?));
-                }
-                let lql_arr = LQLValue::Value(Rc::new(Value::Array(inner_vec)));
-                Ok(Rc::new(lql_arr))
-            }
+            Expr::Array(_) => self.visit_array(expr),
             Expr::Binary { op, left, right } => match op {
                 ast::BinOp::CompOp(comp_op) => self.visit_comparison(*comp_op, left, right),
                 ast::BinOp::MathOp(math_op) => self.visit_mathop(*math_op, left, right),
