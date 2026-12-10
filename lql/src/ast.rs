@@ -47,36 +47,39 @@ pub mod build {
 
     use super::*;
 
-    pub fn int(n: i64) -> Expr {
-        Expr::Literal(Literal::Int(n))
+    pub fn int(n: i64) -> Rc<Expr> {
+        Rc::new(Expr::Literal(Literal::Int(n)))
     }
 
-    pub fn float(x: f64) -> Expr {
-        Expr::Literal(Literal::Float(x))
+    pub fn float(x: f64) -> Rc<Expr> {
+        Rc::new(Expr::Literal(Literal::Float(x)))
     }
 
-    pub fn string(s: &str) -> Expr {
-        Expr::Literal(Literal::Str(s.to_string()))
+    pub fn string(s: &str) -> Rc<Expr> {
+        Rc::new(Expr::Literal(Literal::Str(s.to_string())))
     }
 
-    pub fn boolean(b: bool) -> Expr {
-        Expr::Literal(Literal::Bool(b))
+    pub fn boolean(b: bool) -> Rc<Expr> {
+        Rc::new(Expr::Literal(Literal::Bool(b)))
     }
 
-    pub fn var(name: &str) -> Expr {
-        Expr::Var(name.to_string())
+    pub fn var(name: &str) -> Rc<Expr> {
+        Rc::new(Expr::Var(name.to_string()))
     }
 
-    pub fn array(items: Vec<Rc<Expr>>) -> Expr {
-        Expr::Array(items)
+    pub fn array(items: Vec<Rc<Expr>>, ty: Type) -> Rc<Expr> {
+        Rc::new(Expr::Array {
+            container: items,
+            ty: Rc::new(ty),
+        })
     }
 
-    pub fn bin(op: BinOp, left: &Rc<Expr>, right: &Rc<Expr>) -> Expr {
-        Expr::Binary {
+    pub fn bin(op: BinOp, left: &Rc<Expr>, right: &Rc<Expr>) -> Rc<Expr> {
+        Rc::new(Expr::Binary {
             op,
             left: Rc::clone(left),
             right: Rc::clone(right),
-        }
+        })
     }
 
     pub fn field(name: &str, ty: Type, primary: bool) -> Column {
