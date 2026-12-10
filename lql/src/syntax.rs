@@ -43,7 +43,7 @@ pub enum TokenType<'src> {
     Insert,
     Create,
     Index,
-    Table, 
+    Table,
 
     EOF, // End Of source File.
 }

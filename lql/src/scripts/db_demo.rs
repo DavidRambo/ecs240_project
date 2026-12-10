@@ -11,9 +11,21 @@ fn main() {
         .create(
             "Photo",
             vec![
-                Column { name: "id".to_string(), ty: ColType::Int, primary: true },
-                Column { name: "tag".to_string(), ty: ColType::Str, primary: false },
-                Column { name: "score".to_string(), ty: ColType::Float, primary: false },
+                Column {
+                    name: "id".to_string(),
+                    ty: ColType::Int,
+                    primary: true,
+                },
+                Column {
+                    name: "tag".to_string(),
+                    ty: ColType::Str,
+                    primary: false,
+                },
+                Column {
+                    name: "score".to_string(),
+                    ty: ColType::Float,
+                    primary: false,
+                },
             ],
         )
         .unwrap();
@@ -27,7 +39,10 @@ fn main() {
     ];
     for (id, tag, score) in data {
         database
-            .insert("Photo", vec![Value::Int(id), text(tag), Value::Float(score)])
+            .insert(
+                "Photo",
+                vec![Value::Int(id), text(tag), Value::Float(score)],
+            )
             .unwrap();
     }
 
@@ -52,7 +67,11 @@ fn main() {
     database.index("Photo", "tag").unwrap();
     let hint = Some(("tag", text("cat")));
     let fast = database.search("Photo", hint, None, &is_cat).unwrap();
-    println!("3. with index: {} rows, looked at {}", fast.rows.len(), fast.scanned);
+    println!(
+        "3. with index: {} rows, looked at {}",
+        fast.rows.len(),
+        fast.scanned
+    );
 
     let duplicate = database.insert("Photo", vec![Value::Int(1), text("x"), Value::Float(0.0)]);
     println!("4. duplicate id: {:?}", duplicate);
@@ -70,7 +89,9 @@ fn main() {
     println!("6. updated {} row", changed);
 
     let removed = database
-        .delete("Photo", &|row: &RowView| row.get("score") < Value::Float(0.3))
+        .delete("Photo", &|row: &RowView| {
+            row.get("score") < Value::Float(0.3)
+        })
         .unwrap();
     println!("7. deleted {} row", removed);
 
@@ -81,7 +102,9 @@ fn main() {
 
     let mut fresh = Db::new();
     fresh.load(folder).unwrap();
-    let after = fresh.search("Photo", None, None, &|_: &RowView| true).unwrap();
+    let after = fresh
+        .search("Photo", None, None, &|_: &RowView| true)
+        .unwrap();
     println!("9. loaded back, {} rows:", after.rows.len());
     for row in &after.rows {
         println!("   {:?}", row);

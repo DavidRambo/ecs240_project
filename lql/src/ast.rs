@@ -2,6 +2,7 @@ use std::fmt;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Type {
+    Key(Box<Type>),
     Int,
     Float,
     String,
@@ -12,6 +13,7 @@ pub enum Type {
 impl fmt::Display for Type {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
+            Type::Key(key_type) => write!(f, "Key {:?}", key_type),
             Type::Int => write!(f, "Int"),
             Type::Float => write!(f, "Float"),
             Type::String => write!(f, "String"),
@@ -68,6 +70,7 @@ pub enum Command {
     },
     Insert {
         table: String,
+        columns: Vec<String>,
         values: Vec<Expr>,
     },
     Update {
@@ -151,9 +154,10 @@ pub mod build {
         })
     }
 
-    pub fn insert(table: &str, values: Vec<Expr>) -> Stmt {
+    pub fn insert(table: &str, columns: Vec<String>, values: Vec<Expr>) -> Stmt {
         Stmt::Command(Command::Insert {
             table: table.to_string(),
+            columns, 
             values,
         })
     }

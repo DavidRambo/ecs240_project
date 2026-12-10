@@ -54,13 +54,16 @@ pub enum TokenType<'src> {
     Load,
     Search,
 
-    PrimaryKey, // NEEDS HANDLING
-    Table,      // NEEDS HANDLING
-    ColumnInt,  // NEEDS HANDLING
-    ColumnText, // NEEDS HANDLING
-    ColumnFloat,// NEEDS HANDLING
-    ColumnBool, // NEEDS HANDLING
-    ColumnArray,// NEEDS HANDLING
+    Values,  
+    Primary,    
+    Foreign,
+    Key,         
+    Table,       
+    ColumnInt,   
+    ColumnText,  
+    ColumnFloat, 
+    ColumnBool,  
+    ColumnArray, 
 
     // Comment?
     EOF, // End Of source File.
@@ -115,6 +118,15 @@ impl<'src> Lexer<'src> {
                 ("Insert", TokenType::Insert),
                 ("Load", TokenType::Load),
                 ("Search", TokenType::Search),
+                ("Values", TokenType::Values),
+                ("Primary", TokenType::Primary),
+                ("Foreign", TokenType::Foreign),
+                ("Key", TokenType::Key),
+                ("Int", TokenType::ColumnInt),
+                ("Text", TokenType::ColumnText),
+                ("Float", TokenType::ColumnFloat),
+                ("Bool", TokenType::ColumnBool),
+                ("Array", TokenType::ColumnArray),
             ]),
             error: None,
         };

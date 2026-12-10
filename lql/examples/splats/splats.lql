@@ -51,4 +51,4 @@ INT wide_angle = 20;
 
 INDEX(type="graph", name="wide_angle_index", from="image", to="camera_parameters" from_constraint=(camera_id == 1 || camera_id == 2), to_constraint=(focal_length > wide_angle));
 
-ARRAY some_wide_angles = SELECT(table="image", index="wide_angle_index", return_count=3)
+ARRAY some_wide_angles = SELECT(table="image", index="wide_angle_index", return_count=3);

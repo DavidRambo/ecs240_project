@@ -99,7 +99,9 @@ pub struct Db {
 
 impl Db {
     pub fn new() -> Self {
-        Db { tables: HashMap::new() }
+        Db {
+            tables: HashMap::new(),
+        }
     }
 
     pub fn create(&mut self, name: &str, columns: Vec<Column>) -> Result<(), String> {
@@ -108,7 +110,11 @@ impl Db {
         }
         self.tables.insert(
             name.to_string(),
-            Table { columns, rows: Vec::new(), indexes: HashMap::new() },
+            Table {
+                columns,
+                rows: Vec::new(),
+                indexes: HashMap::new(),
+            },
         );
         Ok(())
     }
@@ -193,12 +199,19 @@ impl Db {
                 }
             }
             scanned += 1;
-            let view = RowView { columns: &table.columns, values: &table.rows[pos] };
+            let view = RowView {
+                columns: &table.columns,
+                values: &table.rows[pos],
+            };
             if pred(&view) {
                 rows.push(table.rows[pos].clone());
             }
         }
-        Ok(SearchResult { rows, scanned, exhausted })
+        Ok(SearchResult {
+            rows,
+            scanned,
+            exhausted,
+        })
     }
 
     pub fn update(
@@ -214,7 +227,10 @@ impl Db {
 
         let mut targets = Vec::new();
         for (pos, row) in table.rows.iter().enumerate() {
-            let view = RowView { columns: &table.columns, values: row };
+            let view = RowView {
+                columns: &table.columns,
+                values: row,
+            };
             if pred(&view) {
                 targets.push(pos);
             }
@@ -262,20 +278,19 @@ impl Db {
         Ok(targets.len())
     }
 
-    pub fn delete(
-        &mut self,
-        name: &str,
-        pred: &dyn Fn(&RowView) -> bool,
-    ) -> Result<usize, String> {
+    pub fn delete(&mut self, name: &str, pred: &dyn Fn(&RowView) -> bool) -> Result<usize, String> {
         let table = self
             .tables
             .get_mut(name)
             .ok_or_else(|| format!("no such table {}", name))?;
         let before = table.rows.len();
         let columns = &table.columns;
-        table
-            .rows
-            .retain(|row| !pred(&RowView { columns, values: row }));
+        table.rows.retain(|row| {
+            !pred(&RowView {
+                columns,
+                values: row,
+            })
+        });
         let removed = before - table.rows.len();
         table.rebuild_indexes();
         Ok(removed)
@@ -305,7 +320,8 @@ impl Db {
                 text.push('\n');
             }
             let path = Path::new(dir).join(format!("{}.tbl", name));
-            fs::write(&path, text).map_err(|e| format!("cannot write {}: {}", path.display(), e))?;
+            fs::write(&path, text)
+                .map_err(|e| format!("cannot write {}: {}", path.display(), e))?;
         }
         Ok(self.tables.len())
     }
@@ -457,11 +473,15 @@ fn decode(chars: &[char], pos: &mut usize) -> Result<Value, String> {
     match tag {
         'i' => {
             let text = read_plain(chars, pos);
-            text.parse::<i64>().map(Value::Int).map_err(|_| format!("bad integer {}", text))
+            text.parse::<i64>()
+                .map(Value::Int)
+                .map_err(|_| format!("bad integer {}", text))
         }
         'f' => {
             let text = read_plain(chars, pos);
-            text.parse::<f64>().map(Value::Float).map_err(|_| format!("bad float {}", text))
+            text.parse::<f64>()
+                .map(Value::Float)
+                .map_err(|_| format!("bad float {}", text))
         }
         'b' => {
             let text = read_plain(chars, pos);
@@ -539,13 +559,22 @@ mod tests {
         db.create(
             "Photo",
             vec![
-                Column { name: "id".to_string(), ty: ColType::Int, primary: true },
-                Column { name: "tag".to_string(), ty: ColType::Str, primary: false },
+                Column {
+                    name: "id".to_string(),
+                    ty: ColType::Int,
+                    primary: true,
+                },
+                Column {
+                    name: "tag".to_string(),
+                    ty: ColType::Str,
+                    primary: false,
+                },
             ],
         )
         .unwrap();
         for (id, tag) in [(1, "cat"), (2, "dog"), (3, "cat"), (4, "bird"), (5, "cat")] {
-            db.insert("Photo", vec![Value::Int(id), Value::Str(tag.to_string())]).unwrap();
+            db.insert("Photo", vec![Value::Int(id), Value::Str(tag.to_string())])
+                .unwrap();
         }
         db
     }
@@ -602,16 +631,35 @@ mod tests {
     fn update_and_delete_report_counts() {
         let mut db = photo_db();
         let changed = db
-            .update("Photo", vec![("tag".to_string(), Value::Str("lion".to_string()))], &is_cat)
+            .update(
+                "Photo",
+                vec![("tag".to_string(), Value::Str("lion".to_string()))],
+                &is_cat,
+            )
             .unwrap();
         assert_eq!(changed, 3);
-        let removed = db.delete("Photo", &|row: &RowView| row.get("tag") == Value::Str("lion".to_string())).unwrap();
+        let removed = db
+            .delete("Photo", &|row: &RowView| {
+                row.get("tag") == Value::Str("lion".to_string())
+            })
+            .unwrap();
         assert_eq!(removed, 3);
-        assert_eq!(db.search("Photo", None, None, &|_: &RowView| true).unwrap().rows.len(), 2);
+        assert_eq!(
+            db.search("Photo", None, None, &|_: &RowView| true)
+                .unwrap()
+                .rows
+                .len(),
+            2
+        );
     }
 
     fn temp_dir(tag: &str) -> String {
-        format!("{}/lql_{}_{}", std::env::temp_dir().display(), tag, std::process::id())
+        format!(
+            "{}/lql_{}_{}",
+            std::env::temp_dir().display(),
+            tag,
+            std::process::id()
+        )
     }
 
     #[test]
@@ -622,11 +670,31 @@ mod tests {
         db.create(
             "Note",
             vec![
-                Column { name: "id".to_string(), ty: ColType::Int, primary: true },
-                Column { name: "text".to_string(), ty: ColType::Str, primary: false },
-                Column { name: "score".to_string(), ty: ColType::Float, primary: false },
-                Column { name: "flag".to_string(), ty: ColType::Bool, primary: false },
-                Column { name: "vec".to_string(), ty: ColType::Array, primary: false },
+                Column {
+                    name: "id".to_string(),
+                    ty: ColType::Int,
+                    primary: true,
+                },
+                Column {
+                    name: "text".to_string(),
+                    ty: ColType::Str,
+                    primary: false,
+                },
+                Column {
+                    name: "score".to_string(),
+                    ty: ColType::Float,
+                    primary: false,
+                },
+                Column {
+                    name: "flag".to_string(),
+                    ty: ColType::Bool,
+                    primary: false,
+                },
+                Column {
+                    name: "vec".to_string(),
+                    ty: ColType::Array,
+                    primary: false,
+                },
             ],
         )
         .unwrap();
@@ -668,7 +736,9 @@ mod tests {
 
         let hint = Some(("id", Value::Int(2)));
         let found = loaded
-            .search("Note", hint, None, &|row: &RowView| row.get("id") == Value::Int(2))
+            .search("Note", hint, None, &|row: &RowView| {
+                row.get("id") == Value::Int(2)
+            })
             .unwrap();
         assert_eq!(found.rows.len(), 1);
         assert_eq!(found.scanned, 1);

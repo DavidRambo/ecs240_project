@@ -23,10 +23,10 @@
 // Types -> Type Types | ε
 // Type -> INT | KEY | TEXT
 
-use std::{fs, sync::Arc};
+use std::{sync::Arc};
 
 use super::lexer::{Token, Lexer, TokenType};
-use super::ast::{Program, Stmt, Field, Type, build};
+use super::ast::{Program, Stmt, Field, Expr, Type, build};
 
 // Temporary error type to enable forward compatibility with error handling
 pub type ParseError = &'static str;
@@ -43,35 +43,34 @@ pub struct Parser<'src> {
 impl<'src> Parser<'src> {
     pub fn new(input_str: &'src Arc<str>) -> Self {
         Self {
-            lexer_core: Lexer::new(&input_str),
+            lexer_core: Lexer::new(input_str),
             tokens: vec![],
             parser_index: 0,
         }
     }
 
-    pub fn lex(&mut self) -> Result<(), &str> {
-        // TODO: replace with actual lexer
-        Err("not implemented")
+    pub fn lex(&mut self) {
+        self.tokens = self.lexer_core.tokenize();
     }
 
-    pub fn has_next(&mut self, offset: usize) -> bool {
-        (self.parser_index + offset) >= 0 && (self.parser_index + offset) < self.tokens.len()
+    pub fn has_next(&mut self, offset: isize) -> bool {
+        // println!("first_bool: {}", self.parser_index + offset >= 0);
+        // println!("second_bool: {}", self.parser_index + offset < self.tokens.len());
+        // println!("tokens len: {}", self.tokens.len());
+        (self.parser_index.checked_add_signed(offset).is_some()) && (self.parser_index.checked_add_signed(offset)).is_some_and(|i| i < self.tokens.len())
     }
 
-    pub fn peak_next(&mut self, offset: usize) -> ParseResult<TokenType<'src>> {
-        if self.has_next(offset) {
-            Ok(self.tokens[self.parser_index + offset].token)
-        } else {
-            Err("No value found error")
-        }
+    pub fn peak_next(&mut self, offset: isize) -> ParseResult<TokenType<'src>> {
+        self.parser_index.checked_add_signed(offset).and_then(|i| self.tokens.get(i)).map(|t| t.token).ok_or("Invalid offset")
     }
 
     pub fn go_next(&mut self) {
         self.parser_index += 1
     }
 
-    pub fn parse(&mut self) -> Program {
+    pub fn parse(&mut self) -> ParseResult<Program> {
         // Start
+        self.lex();
 
         //set start at 1st token in lexed string
         self.parser_index = 0;
@@ -79,18 +78,21 @@ impl<'src> Parser<'src> {
         self.parse_all_statements()
     }
 
-    pub fn parse_all_statements(&mut self) -> Program {
+    pub fn parse_all_statements(&mut self) -> ParseResult<Program> {
         let mut ast: Program = Program {
             statements: Vec::new(),
         };
         while self.has_next(0) {
-            self.parse_statement();
+            println!("parsing statement: {:?}", self.peak_next(0));
+            ast.statements.push(self.parse_statement()?)
         }
-        ast
+        Ok(ast)
     }
 
     pub fn parse_statement(&mut self) -> ParseResult<Stmt> {
         // match for all statements
+        println!("PEAKING PARSE_STATEMENT {:?}", self.peak_next(0));
+
         if self.has_next(0) {
             match self.peak_next(0)? {
                 TokenType::Create => {
@@ -108,6 +110,114 @@ impl<'src> Parser<'src> {
         }
     }
 
+    pub fn parse_fields<T>(&mut self, callback: impl Fn(&mut Self) -> ParseResult<T>) -> ParseResult<Vec<T>> {
+        // field vec
+        let mut field_vec: Vec<T> = vec![];
+
+        match self.peak_next(0)? {
+            TokenType::LParen => {
+                // consume open paren
+                self.go_next();
+            }
+            _ => {
+                return Err("Expected some type for CREATE")
+            }
+        }
+
+        loop {
+            // println!("PEAKING IN PARSE_FIELDS: {:?}", self.peak_next(0)?);
+            match self.peak_next(0) {
+                Ok(TokenType::RParen) => {
+                    // consume RParen and Semicolon
+                    if self.peak_next(1)? == TokenType::Semicolon {
+                        self.go_next();
+                        self.go_next();
+                    } else {
+                        // cover insert case where semicolon doesn't follow closed paren
+                        self.go_next();
+                    }
+                    return Ok(field_vec)
+                },
+                Ok(_) => {
+                    let field = callback(self)?;
+                    field_vec.push(field);
+                },
+                Err(_) => return Err("unterminated field list, you may need a closing paren ')'"),
+            }
+        }
+    }
+
+    pub fn create_field_callback(&mut self) -> ParseResult<Field> {
+        match self.peak_next(0)? {
+            TokenType::Identifier(name) => {
+                // consume identifier
+                self.go_next();
+                match self.peak_next(0)? {
+                    token @ (TokenType::ColumnInt | TokenType::ColumnText | TokenType::ColumnFloat | TokenType::ColumnBool) => {
+                        //consume type token
+                        self.go_next();
+
+                        println!("PEAKING NEXT: {:?}", self.peak_next(0)?);
+
+                        match self.peak_next(0)? {
+                            TokenType::Comma => {
+                                //consume comma
+                                self.go_next();
+                                Ok(build::field(name, self.lexer_ast_type_conversion(token)?, false))
+                            },
+                            TokenType::Primary => { // TODO: Combine primary and foreign to reduce code redundancy
+                                //consume Primary token
+                                self.go_next();
+                                if self.peak_next(0)? == TokenType::Key {
+                                    // consume key token
+                                    self.go_next();
+
+                                    if self.peak_next(0)? == TokenType::Comma {
+                                        // consume comma token
+                                        self.go_next()
+                                    }
+
+                                    Ok(build::field(name, Type::Key(Box::new(self.lexer_ast_type_conversion(token)?)), true))
+                                } else {
+                                    //TODO: Modify this to de-sugar Primary Key into just Primary
+                                    Err("Found invalid declaration format of a Primary Key")
+                                }
+                            },
+                            TokenType::Foreign => {
+                                //consume Foreign token
+                                self.go_next();
+                                if self.peak_next(0)? == TokenType::Key {
+                                    //consume Key token
+                                    if self.peak_next(0)? == TokenType::Comma {
+                                        // consume comma token
+                                        self.go_next()
+                                    }
+
+                                    Ok(build::field(name, Type::Key(Box::new(self.lexer_ast_type_conversion(token)?)), false))
+                                } else {
+                                    //TODO: Modify this to de-sugar Primary Key into just Primary
+                                    Err("Found invalid declaration format of a Foreign key")
+                                }
+                            }
+                            _ => {
+                                Err("Expected Comma or RParen after type token")
+                            }
+                        }
+                    },
+                    TokenType::ColumnArray => {
+                        Err("create_field_callback not implemented on arrays yet")
+                    },
+                    _ => {
+                        Err("Expected type for create identifier")
+                    }
+                }
+            },
+            _ => {
+                Err("Expected identifier inside of Create statement")
+            }
+        }
+    }
+
     pub fn create(&mut self) -> ParseResult<Stmt> {
         // consume "create" token
         self.go_next();
@@ -115,22 +225,12 @@ impl<'src> Parser<'src> {
         // Match to start terminals
         match self.peak_next(0)? {
             TokenType::Identifier(name) => {
-                // push terminal to AST
-
                 // consume identifier
                 self.go_next();
 
-                match self.peak_next(0)? {
-                    TokenType::LParen => {
-                        let fields = self.parse_fields()?;
-                        let statement = {build::create(name, fields)};
-
-                        Ok(statement)
-                    }
-                    _ => {
-                        Err("Invalid Create Statement")
-                    }
-                }
+                // Parse Fields
+                let field_vec = self.parse_fields(Self::create_field_callback)?;
+                Ok(build::create(name, field_vec))
             }
             _ => {
                 Err("Expected some type for CREATE")
@@ -140,181 +240,248 @@ impl<'src> Parser<'src> {
         // match
     }
 
+    pub fn insert_field_callback(&mut self) -> ParseResult<String> {
+        match self.peak_next(0)? {
+            TokenType::Identifier(name) => {
+                // consume identifier
+                self.go_next();
+
+                match self.peak_next(0)? {
+                    TokenType::Comma => {
+                        // consume comma
+                        self.go_next();
+                        Ok(name.to_string())
+                    },
+                    TokenType::RParen => {
+                        // return w/o consuming
+                        Ok(name.to_string())
+                    }
+                    _ => {
+                        Err("Expected comma or closing paren to end column description in insert statement")
+                    }
+                }
+            },
+            _ => {
+                Err("incorrect column description on insert")
+            }
+        }
+    }
+
+    pub fn value_field_callback(&mut self) -> ParseResult<Expr> {
+        Err("value_field_callback not implemented")
+    }
+
     pub fn insert(&mut self) -> ParseResult<Stmt> {
         // consume "insert" token
         self.go_next();
 
-        // match self.peak_next(0)? {
-        //     // consume LParen
-        //     self.go_next();
-            
-        // }
+        let field_vec: Vec<String>;
+        let value_vec: Vec<Expr>;
 
-        Err("not implemented")
-    }
-
-    pub fn parse_fields(&mut self) -> ParseResult<Vec<Field>> {
-        // consume open paren
-        self.go_next();
-
-        let mut field_vec = Vec::new();
-        
+        // Match to terminals for insert table columns
         match self.peak_next(0)? {
-            TokenType::LParen => {
-                while let Some(field) = self.field()? {
-                    field_vec.push(field);
-                    
-                    // consume for Comma/RParen
-                    self.go_next();
-                    match self.peak_next(0)? {
-                        TokenType::Comma => {
-                            //handle case with trailing comma,)
-                            if self.peak_next(1)? == TokenType::RParen {
-                                self.go_next();
-                                break
-                            }
-                        }
-                        TokenType::RParen => {
-                            break
-                        }
-                        _ => {
-                            return Err("Invalid Closing format for create")
-                        }
+            TokenType::Identifier(name) => {
+                // consume identifier
+                self.go_next();
+
+                field_vec = self.parse_fields(Self::insert_field_callback)?;
+
+                match self.peak_next(0)? {
+                    TokenType::Values => {
+                        // consume Values keyword token
+                        self.go_next();
+
+                        value_vec = self.parse_fields(Self::value_field_callback)?;
+                        Ok(build::insert(name, field_vec, value_vec))
+                    },
+                    _ => {
+                        Err("Expected Values Keyword after Insert Statement")
                     }
                 }
-                Ok(field_vec)
-            }
+            },
             _ => {
-                Err("Invalid field formatting")
+                Err("Expected an identifier for insert")
             }
         }
+
+        // Parse Values
+        
     }
 
-    pub fn field(&mut self) -> ParseResult<Option<Field>> {
-        let mut field: Field = Field {
-            name: "".to_string(),
-            ty: Type::Bool,
-            primary: false,
-        };
-        
-        self.go_next();
-        if let TokenType::Identifier(name) = self.peak_next(0)? {
-            field.name = name.to_string().clone(); // Optional clone - avoids issues with ownership
-        } else {
-            return Err("invalid identifier name for field")
-        }
-
-        
-        let mut i = 0;
-        while i < 2 && !matches!(self.peak_next(0), Ok(TokenType::Comma | TokenType::RParen)) {
-            match self.peak_next(0)? {
-                TokenType::PrimaryKey => {
-                    field.primary = true;
-                }
-                TokenType::ColumnInt => {
-                    field.ty = Type::Int;
-                }
-                TokenType::ColumnFloat => {
-                    field.ty = Type::Float;
-                }
-                TokenType::ColumnText => {
-                    field.ty = Type::String;
-                }
-                TokenType::ColumnBool => {
-                    field.ty = Type::Bool;
-                }
-                TokenType::ColumnArray => {
-                    // specify array type after array keyword
-                    let mut array_type: Type = Type::Bool; //TODO: Defaults to bool, should probably be changed to some better default/null
-
-                    self.go_next();
-                    match self.peak_next(0)? { //TODO: should consolidate repetitive matching to function/macro
-                        TokenType::ColumnInt => {
-                            array_type = Type::Int;
-                        }
-                        TokenType::ColumnFloat => {
-                            array_type = Type::Float;
-                        }
-                        TokenType::ColumnText => {
-                            array_type = Type::String;
-                        }
-                        TokenType::ColumnBool => {
-                            array_type = Type::Bool;
-                        }
-                        _ => {
-                            return Err("Invalid type of array in table")
-                        }
-                    }
-
-                    field.ty = Type::Array(Box::new(array_type));
-                }
-                _ => {
-                    return Err("Found invalid type for field in table")
-                }
+    pub fn lexer_ast_type_conversion(&mut self, input_type: TokenType) -> ParseResult<Type> {
+        match input_type {
+            TokenType::ColumnInt => {
+                Ok(Type::Int)
+            },
+            TokenType::ColumnFloat => {
+                Ok(Type::Float)
+            },
+            TokenType::ColumnText => {
+                Ok(Type::String)
+            },
+            TokenType::ColumnBool => {
+                Ok(Type::Bool)
+            },
+            // TokenType::ColumnArray(array_type) => {
+            //     Ok(Type::Array(Box::new(self.lexer_ast_type_conversion(*array_type)?)))
+            // },
+            _ => {
+                Err("Did not find any type match")
             }
         }
-        Ok(Some(field))
     }
 }
 
 
-// based on books.lql in examples/
 #[test]
-fn book_parser_hard_code() {
-    let src: &str = "CREATE TABLE book (id INT PRIMARY KEY,name TEXT,);";
-
-    fn ident<'src>(src: &'src str, s: usize, e: usize) -> Token<'src> {
-        Token { token: TokenType::Identifier(&src[s..e]), offset: s }
-    }
-    fn sym<'src>(t: TokenType<'src>, s: usize) -> Token<'src> {
-        Token { token: t, offset: s }
-    }
-
-    let tokens: Vec<Token<'_>> = vec![
-        sym(TokenType::Create, 0),       // CREATE       0..6
-        sym(TokenType::Table, 7),        // TABLE        7..12
-        ident(src, 13, 17),              // book
-        sym(TokenType::LParen, 18),      // (
-        ident(src, 19, 21),              // id
-        sym(TokenType::ColumnInt, 22),   // INT          22..25
-        sym(TokenType::PrimaryKey, 26),  // PRIMARY KEY  26..37
-        sym(TokenType::Comma, 37),       // ,
-        ident(src, 38, 42),              // name
-        sym(TokenType::ColumnText, 43),  // TEXT         43..47
-        sym(TokenType::Comma, 47),       // ,
-        sym(TokenType::RParen, 48),      // )
-        sym(TokenType::Semicolon, 49),   // ;
-        sym(TokenType::EOF, 50),         // end of input
-    ];
-
-    // let mut parser = Parser::new(src);
-
-    // let prog_AST = parser.parse();
-
-    // println!("{:?}", prog_AST);
-    // let program = parser.parse().unwrap();
-}
-
-#[test]
-fn book_lexer_and_parser() {
-    let src_str: &Arc<str> = &Arc::from("CREATE book (id INT PRIMARY KEY,name TEXT,);");
+fn basic_create() -> Result<(), Box<dyn std::error::Error>> {
+    let src_str: &Arc<str> = &Arc::from("Create book ();");
 
     let mut lexer = Lexer::new(src_str);
-
-    let mut tokens: Vec<Token<'_>> = lexer.tokenize();
+    let tokens: Vec<Token<'_>> = lexer.tokenize();
 
     for token in tokens {
         println!("{:?}", token.token);
     }
+
+    println!("");
+    println!("PARSING");
+    let mut parser = Parser::new(src_str);
+    let parse_result = parser.parse()?;
+
+    for statement in parse_result.statements {
+        println!("{:?}", statement);
+    }
+
+    Ok(())
 }
+
+#[test]
+fn complex_create() -> Result<(), Box<dyn std::error::Error>> {
+    let src_str: &Arc<str> = &Arc::from("Create book (id Int Primary Key, name Text,);");
+
+    let mut lexer = Lexer::new(src_str);
+    let tokens: Vec<Token<'_>> = lexer.tokenize();
+
+    for token in tokens {
+        println!("{:?}", token.token);
+    }
+
+    println!("");
+    println!("PARSING");
+    let mut parser = Parser::new(src_str);
+    let parse_result = parser.parse()?;
+
+    for statement in parse_result.statements {
+        println!("{:?}", statement);
+    }
+
+    Ok(())
+}
+
+#[test]
+fn basic_multi_statement_types() -> Result<(), Box<dyn std::error::Error>> {
+    let src_str: &Arc<str> = &Arc::from("Create book (); Insert book () Values ();");
+
+    let mut lexer = Lexer::new(src_str);
+    let tokens: Vec<Token<'_>> = lexer.tokenize();
+
+    for token in tokens {
+        println!("{:?}", token.token);
+    }
+
+    println!("");
+    println!("PARSING");
+    let mut parser = Parser::new(src_str);
+    let parse_result = parser.parse()?;
+
+    for statement in parse_result.statements {
+        println!("{:?}", statement);
+    }
+
+    Ok(())
+}
+
+#[test]
+fn basic_insert_columns_only() -> Result<(), Box<dyn std::error::Error>> {
+    let src_str: &Arc<str> = &Arc::from("Insert book (id, name) Values ();");
+
+    let mut lexer = Lexer::new(src_str);
+    let tokens: Vec<Token<'_>> = lexer.tokenize();
+
+    for token in tokens {
+        println!("{:?}", token.token);
+    }
+
+    println!("");
+    println!("PARSING");
+    let mut parser = Parser::new(src_str);
+    let parse_result = parser.parse()?;
+
+    for statement in parse_result.statements {
+        println!("{:?}", statement);
+    }
+
+    Ok(())
+}
+
+#[test]
+fn basic_insert_full() -> Result<(), Box<dyn std::error::Error>> {
+    let src_str: &Arc<str> = &Arc::from("Insert book (id, name) Values (0, \"The Name of the Wind\", 3);");
+
+    let mut lexer = Lexer::new(src_str);
+    let tokens: Vec<Token<'_>> = lexer.tokenize();
+
+    for token in tokens {
+        println!("{:?}", token.token);
+    }
+
+    println!("");
+    println!("PARSING");
+    let mut parser = Parser::new(src_str);
+    let parse_result = parser.parse()?;
+
+    for statement in parse_result.statements {
+        println!("{:?}", statement);
+    }
+
+    Ok(())
+}
+
+#[test]
+fn multiple_statement_types() -> Result<(), Box<dyn std::error::Error>> {
+    let src_str: &Arc<str> = &Arc::from("Create book (id Int Primary Key, name Text,); Insert book (id, name) Values (0, \"The Name of the Wind\", 3);");
+
+    let mut lexer = Lexer::new(src_str);
+    let tokens: Vec<Token<'_>> = lexer.tokenize();
+
+    for token in tokens {
+        println!("{:?}", token.token);
+    }
+    
+
+    println!("");
+    println!("PARSING");
+    let mut parser = Parser::new(src_str);
+    let parse_result = parser.parse()?;
+
+    for statement in parse_result.statements {
+        println!("{:?}", statement);
+    }
+
+    Ok(())
+}
+
+
+
 #[test]
 fn book_lexer_and_parser_full() -> Result<(), Box<dyn std::error::Error>> {
     // println!("CWD: {:?}", std::env::current_dir().unwrap());
-    let src_str_from_file = Arc::from(fs::read_to_string("examples/books/books_db.lql")?.as_str());
+    let src_str_from_file = Arc::from(std::fs::read_to_string("examples/books/books_db.lql")?.as_str());
     // println!("{}", src_str_from_file);
     let mut lexer = Lexer::new(&src_str_from_file);
 
-    let mut tokens = lexer.tokenize();
+    let tokens = lexer.tokenize();
 
     for token in tokens {
         println!("{:?}", token.token);
