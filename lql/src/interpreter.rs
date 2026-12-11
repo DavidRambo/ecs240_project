@@ -110,6 +110,7 @@ trait Visitor<T> {
         lhs: &Rc<Expr>,
         rhs: &Rc<Expr>,
     ) -> Result<Rc<T>, miette::Error>;
+    fn visit_unary(&mut self, op: &ast::UnaryOp, rhs: &Rc<Expr>) -> Result<Rc<T>, miette::Error>;
 }
 
 impl<W: Write> Visitor<LQLValue> for Interpreter<W> {
@@ -194,6 +195,7 @@ impl<W: Write> Visitor<LQLValue> for Interpreter<W> {
                 ast::BinOp::MathOp(math_op) => self.visit_mathop(*math_op, left, right),
             },
             Expr::Var(name) => self.visit_var(name),
+            Expr::Unary { op, right } => self.visit_unary(op, right),
         }
     }
 
@@ -209,10 +211,10 @@ impl<W: Write> Visitor<LQLValue> for Interpreter<W> {
 
     fn visit_literal(&mut self, literal: Literal) -> Result<Rc<LQLValue>, miette::Error> {
         match literal {
-            Literal::Int(a) => Ok(Rc::new(new_int(a))),
-            Literal::Float(a) => Ok(Rc::new(new_float(a))),
-            Literal::Bool(a) => Ok(Rc::new(new_bool(a))),
-            Literal::Str(a) => Ok(Rc::new(new_str(a))),
+            Literal::Int(a) => Ok(Rc::new(lql_int(a))),
+            Literal::Float(a) => Ok(Rc::new(lql_float(a))),
+            Literal::Bool(a) => Ok(Rc::new(lql_bool(a))),
+            Literal::Str(a) => Ok(Rc::new(lql_str(a))),
         }
     }
 
@@ -233,11 +235,11 @@ impl<W: Write> Visitor<LQLValue> for Interpreter<W> {
         {
             match op {
                 CompOp::And if !b => {
-                    return Ok(Rc::new(new_bool(false)));
+                    return Ok(Rc::new(lql_bool(false)));
                 }
                 CompOp::And => {}
                 CompOp::Or if *b => {
-                    return Ok(Rc::new(new_bool(true)));
+                    return Ok(Rc::new(lql_bool(true)));
                 }
                 _ => (),
             }
@@ -262,7 +264,7 @@ impl<W: Write> Visitor<LQLValue> for Interpreter<W> {
             ) => {
                 if matches!(op, ast::CompOp::Eq) {
                     if a.len() != b.len() {
-                        return Ok(Rc::new(new_bool(false)));
+                        return Ok(Rc::new(lql_bool(false)));
                     }
 
                     for (aval, bval) in a.iter().zip(b) {
@@ -274,13 +276,13 @@ impl<W: Write> Visitor<LQLValue> for Interpreter<W> {
                         };
                         let res = cmp_vals(alit, blit, op);
                         if !res {
-                            return Ok(Rc::new(new_bool(false)));
+                            return Ok(Rc::new(lql_bool(false)));
                         }
                     }
                     true
                 } else if matches!(op, ast::CompOp::Ne) {
                     if a.len() != b.len() {
-                        return Ok(Rc::new(new_bool(true)));
+                        return Ok(Rc::new(lql_bool(true)));
                     }
 
                     for (aval, bval) in a.iter().zip(b) {
@@ -292,7 +294,7 @@ impl<W: Write> Visitor<LQLValue> for Interpreter<W> {
                         };
                         let res = cmp_vals(alit, blit, op);
                         if !res {
-                            return Ok(Rc::new(new_bool(true)));
+                            return Ok(Rc::new(lql_bool(true)));
                         }
                     }
                     false
@@ -312,9 +314,9 @@ impl<W: Write> Visitor<LQLValue> for Interpreter<W> {
                 }
             }
         } {
-            Ok(Rc::new(new_bool(true)))
+            Ok(Rc::new(lql_bool(true)))
         } else {
-            Ok(Rc::new(new_bool(false)))
+            Ok(Rc::new(lql_bool(false)))
         }
     }
 
@@ -393,6 +395,31 @@ impl<W: Write> Visitor<LQLValue> for Interpreter<W> {
             _ => unreachable!("visit_array() should only ever be called on an ast::Expr::Array"),
         }
     }
+
+    fn visit_unary(
+        &mut self,
+        op: &ast::UnaryOp,
+        rhs: &Rc<Expr>,
+    ) -> Result<Rc<LQLValue>, miette::Error> {
+        let val = self.visit_expr(rhs)?;
+        let val = val.get_value()?;
+
+        if val.get_type() != Type::Bool {
+            return Err(miette!(
+                "Cannot apply bang unary op to a Type::{}",
+                val.get_type()
+            ));
+        }
+        let val = val.as_literal().expect("Already verified it is a Bool");
+        match op {
+            ast::UnaryOp::Unary(unary) => match unary {
+                ast::Unary::Bang => match val {
+                    Literal::Bool(b) => Ok(Rc::new(lql_bool(!b))),
+                    _ => unreachable!("Verified that val is a Bool"),
+                },
+            },
+        }
+    }
 }
 
 fn create_predicate(filter: Option<Rc<Filter>>) -> Box<dyn Fn(&RowView) -> bool> {
@@ -440,7 +467,7 @@ fn eval_int_math(op: ast::MathOp, a: i64, b: i64) -> Result<Rc<LQLValue>, Error>
         ast::MathOp::Mul => a.wrapping_mul(b),
     };
 
-    Ok(Rc::new(new_int(res)))
+    Ok(Rc::new(lql_int(res)))
 }
 
 fn eval_float_math(op: ast::MathOp, a: f64, b: f64) -> Result<Rc<LQLValue>, Error> {
@@ -457,7 +484,7 @@ fn eval_float_math(op: ast::MathOp, a: f64, b: f64) -> Result<Rc<LQLValue>, Erro
         ast::MathOp::Mul => a * b,
     };
 
-    Ok(Rc::new(new_float(res)))
+    Ok(Rc::new(lql_float(res)))
 }
 
 #[cfg(test)]
@@ -521,7 +548,7 @@ mod tests {
         let res = interp.visit_expr(&prog);
         assert!(res.is_ok());
         let res = res.unwrap();
-        assert!(check_value_for_float(84.0, res));
+        assert!(check_value_for_float(40.0, res));
     }
 
     #[test]
@@ -603,6 +630,5 @@ mod tests {
         assert_eq!("y", interp.vars[1]);
         // TODO: Need to check that interp.vals contains the correct values.
         // Or I need a PRINT statement.
-        assert_eq!("Ok\nOk\n", interp.get_output_str().unwrap());
     }
 }

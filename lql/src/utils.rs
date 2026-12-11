@@ -18,19 +18,19 @@ pub fn val_bool(b: bool) -> Rc<Value> {
     Rc::new(Value::Literal(Literal::Bool(b)))
 }
 
-pub fn new_bool(b: bool) -> LQLValue {
+pub fn lql_bool(b: bool) -> LQLValue {
     LQLValue::Value(Rc::new(Value::Literal(Literal::Bool(b))))
 }
 
-pub fn new_int(i: i64) -> LQLValue {
+pub fn lql_int(i: i64) -> LQLValue {
     LQLValue::Value(Rc::new(Value::Literal(Literal::Int(i))))
 }
 
-pub fn new_float(f: f64) -> LQLValue {
+pub fn lql_float(f: f64) -> LQLValue {
     LQLValue::Value(Rc::new(Value::Literal(Literal::Float(f))))
 }
 
-pub fn new_str(s: String) -> LQLValue {
+pub fn lql_str(s: String) -> LQLValue {
     LQLValue::Value(Rc::new(Value::Literal(Literal::Str(s))))
 }
 
