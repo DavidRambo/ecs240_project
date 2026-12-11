@@ -97,8 +97,7 @@ pub mod build {
             cost_limit,
         })
     }
-
-    pub fn let_<'a>(ty: Type, name: &'a str, value: Expr) -> Stmt<'a> {
+    pub fn let_<'a>(ty: Option<Type>, name: &'a str, value: Expr) -> Stmt<'a> {
         Stmt::Let {
             ty,
             name: name.to_string(),
