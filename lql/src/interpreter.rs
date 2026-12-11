@@ -590,7 +590,7 @@ mod tests {
     #[test]
     pub fn test_set_new_var() {
         let line1 = Rc::new(LQLProg::Stmt(Rc::new(Stmt::Let {
-            ty: Type::Int,
+            ty: Some(Type::Int),
             name: "x".to_string(),
             value: expr_int(3),
         })));
