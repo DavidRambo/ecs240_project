@@ -1,4 +1,3 @@
-//! Static type checker for LQL.
 use crate::ast::{BinOp, CompOp};
 use crate::types::{Column, Command, Expr, Literal, Program, Stmt, Type, LQLProg};
 use std::collections::HashMap;
