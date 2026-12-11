@@ -491,7 +491,7 @@ fn basic_assign_test() -> Result<(), Box<dyn std::error::Error>> {
 #[test]
 fn basic_insert_full() -> Result<(), Box<dyn std::error::Error>> {
     let src_str: &Arc<str> =
-        &Arc::from("Insert book (id, name) Values (0, \"The Name of the Wind\", 3);");
+        &Arc::from("Insert book (id, name, length) Values (0, \"The Name of the Wind\", 3);");
 
     let mut lexer = Lexer::new(src_str);
     let tokens: Vec<Token<'_>> = lexer.tokenize();
