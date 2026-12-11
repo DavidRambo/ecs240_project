@@ -1,0 +1,32 @@
+CREATE book (
+    id INT PRIMARY KEY,
+    name TEXT,
+    length INT,
+);
+
+CREATE chapter (
+    id INT PRIMARY KEY,
+
+    name TEXT,
+
+    book_id INT,
+
+    FOREIGN book_id REF book(id),
+);
+
+INSERT book (id, name) VALUES (0, "The Name of the Wind", 3);
+INSERT book (id, name) VALUES (1, "The Wise Man's Fear", 5);
+
+INSERT chapters (id, name, book_id) VALUES 
+    (0, "Prologue: A Silence of Three Parts", 0)
+    (1, "A Place for Demons", 0)
+    (2, "A Beautiful Day", 0);
+
+INSERT chapters (id, name, book_id) VALUES
+    (0, "Prologue: A Silence of Three Parts", 1)
+    (1, "Apple and Elderberry", 1)
+    (2, "Holly", 1)
+    (3, "Luck", 1)
+    (4, "Tar and Tin", 1);
+    
+INDEX(type="graph", constraint neighbor.length > self.length - 3);

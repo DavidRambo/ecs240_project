@@ -1,19 +1,13 @@
 //! Contains the types involved in LQL.
 //!
-//! The parser creates structured syntax trees with Stmt and Expr as top-level nodes.
-//! These are the two enum variants of an LQLProg. The parser puts these nodes in a
-//! Program, which contains a Vec<LQLProg>.
-//!
-//! The interpreter evaluates an LQLProg to an LQLValue.
+//! The parser creates structured syntax trees with Stmt as top-level nodes.
 
-use crate::ast::{BinOp, CompOp};
+use crate::ast::{BinOp, CompOp, UnaryOp};
 use miette::miette;
 use std::{
     fmt::{self, Display},
     rc::Rc,
 };
-
-// TODO: switch String out for &'src str or Rc<String>
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Type {
@@ -143,7 +137,7 @@ impl LQLValue {
     pub fn get_value(&self) -> Result<&Rc<Value>, miette::Error> {
         match self {
             LQLValue::Value(v) => Ok(v),
-            _ => Err(miette!("Invalid LQLValue type: {}", self)),
+            _ => Err(miette!("Expected LQLValue::Value, received: {}", self)),
         }
     }
 }
@@ -161,6 +155,10 @@ pub enum Expr {
         left: Rc<Expr>,
         right: Rc<Expr>,
     },
+    Unary {
+        op: UnaryOp,
+        right: Rc<Expr>,
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -177,7 +175,7 @@ pub struct Column {
     pub primary: bool,
 }
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub enum Command<'a> {
     Create {
         table: String,
@@ -199,7 +197,7 @@ pub enum Command<'a> {
     },
 }
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub enum Stmt<'a> {
     Let {
         ty: Option<Type>,
@@ -207,17 +205,6 @@ pub enum Stmt<'a> {
         value: Rc<Expr>,
     },
     Command(Command<'a>),
-}
-
-#[derive(Clone)]
-pub enum LQLProg<'a> {
-    Expr(Rc<Expr>),
-    Stmt(Rc<Stmt<'a>>),
-}
-
-#[derive(Clone)]
-pub struct Program<'a> {
-    pub progs: Vec<Rc<LQLProg<'a>>>,
 }
 
 #[cfg(test)]

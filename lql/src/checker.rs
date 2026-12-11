@@ -1,5 +1,5 @@
-use crate::ast::{BinOp, CompOp};
-use crate::types::{Column, Command, Expr, Literal, Program, Stmt, Type, LQLProg};
+use crate::ast::{BinOp, CompOp, Program};
+use crate::types::{Column, Command, Expr, Literal, Stmt, Type};
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -15,19 +15,10 @@ pub fn check<'a>(program: &Program<'a>) -> Result<(), Vec<String>> {
     };
     let mut errs = Vec::new();
 
-    for prog in &program.progs {
-        match prog.as_ref() {
-            LQLProg::Expr(e) => {
-                if let Err(msg) = c.type_of(e) {
-                    errs.push(msg);
-                }
-            }
-            LQLProg::Stmt(s) => {
-                if let Err(msg) = c.check_stmt(s) {
-                    errs.push(msg);
-                }
-            }
-        }
+    for prog in &program.statements {
+        if let Err(msg) = c.check_stmt(prog.as_ref()) {
+            errs.push(msg);
+        };
     }
 
     if errs.is_empty() { Ok(()) } else { Err(errs) }
@@ -83,13 +74,17 @@ impl Checker {
             }
 
             Command::Insert { table, values } => {
-                let cols = self.tables.get(table)
+                let cols = self
+                    .tables
+                    .get(table)
                     .ok_or_else(|| format!("Insert: table {} not declared", table))?
                     .clone();
                 if values.len() != cols.len() {
                     return Err(format!(
                         "Insert {}: expected {} values but got {}",
-                        table, cols.len(), values.len()
+                        table,
+                        cols.len(),
+                        values.len()
                     ));
                 }
                 for (col, val) in cols.iter().zip(values.iter()) {
@@ -105,7 +100,9 @@ impl Checker {
             }
 
             Command::Index { table, column } => {
-                let cols = self.tables.get(table)
+                let cols = self
+                    .tables
+                    .get(table)
                     .ok_or_else(|| format!("Index: table {} not declared", table))?;
                 if !cols.iter().any(|c| &c.name == column) {
                     return Err(format!("Index {}: column {} not in table", table, column));
@@ -113,29 +110,47 @@ impl Checker {
                 Ok(())
             }
 
-            Command::Search { table, hint, filter, cost_limit: _ } => {
-                let cols = self.tables.get(*table)
+            Command::Search {
+                table,
+                hint,
+                filter,
+                cost_limit: _,
+            } => {
+                let cols = self
+                    .tables
+                    .get(*table)
                     .ok_or_else(|| format!("Search: table {} not declared", table))?
                     .clone();
 
                 if let Some((col_name, val)) = hint {
-                    let col = cols.iter().find(|c| &c.name == col_name)
-                        .ok_or_else(|| format!("Search {}: hint column {} not in table", table, col_name))?;
+                    let col = cols.iter().find(|c| &c.name == col_name).ok_or_else(|| {
+                        format!("Search {}: hint column {} not in table", table, col_name)
+                    })?;
                     if val.get_type() != col.ty {
                         return Err(format!(
                             "Search {}: hint column {} expects {} but got {}",
-                            table, col_name, col.ty, val.get_type()
+                            table,
+                            col_name,
+                            col.ty,
+                            val.get_type()
                         ));
                     }
                 }
 
                 if let Some(f) = filter {
-                    let col = cols.iter().find(|c| c.name == f.col_name)
-                        .ok_or_else(|| format!("Search {}: filter column {} not in table", table, f.col_name))?;
+                    let col = cols.iter().find(|c| c.name == f.col_name).ok_or_else(|| {
+                        format!(
+                            "Search {}: filter column {} not in table",
+                            table, f.col_name
+                        )
+                    })?;
                     if f.target.get_type() != col.ty {
                         return Err(format!(
                             "Search {}: filter column {} expects {} but target is {}",
-                            table, f.col_name, col.ty, f.target.get_type()
+                            table,
+                            f.col_name,
+                            col.ty,
+                            f.target.get_type()
                         ));
                     }
                     // check comp_op is valid for the column type
@@ -171,7 +186,9 @@ impl Checker {
             Expr::Literal(Literal::Float(_)) => Ok(Type::Float),
             Expr::Literal(Literal::Str(_)) => Ok(Type::Str),
             Expr::Literal(Literal::Bool(_)) => Ok(Type::Bool),
-            Expr::Var(name) => self.vars.get(name)
+            Expr::Var(name) => self
+                .vars
+                .get(name)
                 .cloned()
                 .ok_or_else(|| format!("unknown variable {}", name)),
             Expr::Array { container, ty } => {
@@ -190,13 +207,14 @@ impl Checker {
                 let lt = self.type_of(left)?;
                 let rt = self.type_of(right)?;
                 match op {
-                    BinOp::MathOp(_) => {
-                        match (&lt, &rt) {
-                            (Type::Int, Type::Int) => Ok(Type::Int),
-                            (Type::Float, Type::Float) => Ok(Type::Float),
-                            _ => Err(format!("math op expects same numeric types, got {} and {}", lt, rt)),
-                        }
-                    }
+                    BinOp::MathOp(_) => match (&lt, &rt) {
+                        (Type::Int, Type::Int) => Ok(Type::Int),
+                        (Type::Float, Type::Float) => Ok(Type::Float),
+                        _ => Err(format!(
+                            "math op expects same numeric types, got {} and {}",
+                            lt, rt
+                        )),
+                    },
                     BinOp::CompOp(CompOp::And) | BinOp::CompOp(CompOp::Or) => {
                         if lt == Type::Bool && rt == Type::Bool {
                             Ok(Type::Bool)
@@ -208,37 +226,50 @@ impl Checker {
                         if lt == rt {
                             Ok(Type::Bool)
                         } else {
-                            Err(format!("comparison expects same types, got {} and {}", lt, rt))
+                            Err(format!(
+                                "comparison expects same types, got {} and {}",
+                                lt, rt
+                            ))
                         }
                     }
                 }
             }
+            Expr::Unary { op, right } => todo!("Need to check unary expression"),
         }
     }
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ast::{build, BinOp, CompOp, MathOp};
+    use crate::ast::{BinOp, CompOp, MathOp, build};
     use crate::types::{Column, Filter, Literal};
-    use crate::utils::{val_int, val_str, expr_int, expr_str, expr_float, expr_bool};
+    use crate::utils::{expr_bool, expr_float, expr_int, expr_str, val_int, val_str};
     use std::rc::Rc;
 
     fn prog<'a>(stmts: Vec<Stmt<'a>>) -> Program<'a> {
         Program {
-            progs: stmts.into_iter()
-                .map(|s| Rc::new(LQLProg::Stmt(Rc::new(s))))
-                .collect(),
+            statements: stmts.into_iter().map(|s| Rc::new(s)).collect(),
         }
     }
 
     fn photo_cols() -> Vec<Column> {
         vec![
-            Column { name: "id".to_string(), ty: Type::Int, primary: true },
-            Column { name: "tag".to_string(), ty: Type::Str, primary: false },
-            Column { name: "score".to_string(), ty: Type::Float, primary: false },
+            Column {
+                name: "id".to_string(),
+                ty: Type::Int,
+                primary: true,
+            },
+            Column {
+                name: "tag".to_string(),
+                ty: Type::Str,
+                primary: false,
+            },
+            Column {
+                name: "score".to_string(),
+                ty: Type::Float,
+                primary: false,
+            },
         ]
     }
 
@@ -262,8 +293,16 @@ mod tests {
     #[test]
     fn create_duplicate_column_rejected() {
         let cols = vec![
-            Column { name: "id".to_string(), ty: Type::Int, primary: true },
-            Column { name: "id".to_string(), ty: Type::Str, primary: false },
+            Column {
+                name: "id".to_string(),
+                ty: Type::Int,
+                primary: true,
+            },
+            Column {
+                name: "id".to_string(),
+                ty: Type::Str,
+                primary: false,
+            },
         ];
         let p = prog(vec![build::create("X", cols)]);
         assert!(check(&p).is_err());
@@ -282,9 +321,7 @@ mod tests {
 
     #[test]
     fn insert_unknown_table_rejected() {
-        let p = prog(vec![
-            build::insert("NoSuch", vec![expr_int(1)]),
-        ]);
+        let p = prog(vec![build::insert("NoSuch", vec![expr_int(1)])]);
         assert!(check(&p).is_err());
     }
 
@@ -301,7 +338,10 @@ mod tests {
     fn insert_wrong_type_rejected() {
         let p = prog(vec![
             build::create("Photo", photo_cols()),
-            build::insert("Photo", vec![expr_str("one"), expr_str("cat"), expr_float(0.9)]),
+            build::insert(
+                "Photo",
+                vec![expr_str("one"), expr_str("cat"), expr_float(0.9)],
+            ),
         ]);
         assert!(check(&p).is_err());
     }
@@ -345,9 +385,7 @@ mod tests {
 
     #[test]
     fn search_unknown_table_rejected() {
-        let p = prog(vec![
-            build::search("NoSuch", None, None, None),
-        ]);
+        let p = prog(vec![build::search("NoSuch", None, None, None)]);
         assert!(check(&p).is_err());
     }
 
@@ -406,17 +444,21 @@ mod tests {
 
     #[test]
     fn let_annotated_ok() {
-        let p = prog(vec![
-            build::let_(Some(Type::Int), "x", Expr::Literal(Literal::Int(3))),
-        ]);
+        let p = prog(vec![build::let_(
+            Some(Type::Int),
+            "x",
+            Expr::Literal(Literal::Int(3)),
+        )]);
         assert!(check(&p).is_ok());
     }
 
     #[test]
     fn let_annotated_mismatch_rejected() {
-        let p = prog(vec![
-            build::let_(Some(Type::Int), "x", Expr::Literal(Literal::Str("hi".to_string()))),
-        ]);
+        let p = prog(vec![build::let_(
+            Some(Type::Int),
+            "x",
+            Expr::Literal(Literal::Str("hi".to_string())),
+        )]);
         assert!(check(&p).is_err());
     }
 

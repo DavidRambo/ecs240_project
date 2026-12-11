@@ -64,3 +64,16 @@ I'm guessing that the transformations on the data occur after parsing but before
  - Minimum - Offers basic graph structure for organizing relationships between various data structures - Keeps data as generic, or basic json-esque formatting
  - Target - Handles user-defined transformations
  - Reach - Offers custom domain-oriented transformations. Provides dynamic handling of data during training-time, test, and inference-time
+
+
+# NOTES FROM JL (11/11/26)
+
+## Updates to Minimum, Target, and Reach goals
+ - Minimum - Design a database language for CV applications which, at minimum, enables sorting of the data and lazy vs exhaustive search
+ - Target - Design a database language for CV applications which uses sorted data to allow the user to define at query time how deep of a search they want to provide by specifying a maximum return size, maximum return similarity, and/or maximum retrieval cost.
+ - Reach - Design a database language for machine learning datasets which can does the above, but also implements tiered caching to maximize cache-hit in time-sensitive tasks
+
+
+ - Unstructured data types - no sorting
+ - structured data types - sorting based on closed set of criteria
+ - blob sorting - no sorting, or some strucured data type which acts as a proxy for the blob's content, which could be used for
