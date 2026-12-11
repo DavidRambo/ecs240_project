@@ -196,7 +196,7 @@ pub enum Command<'a> {
 #[derive(Clone, Debug)]
 pub enum Stmt<'a> {
     Let {
-        ty: Type,
+        ty: Option<Type>,
         name: String,
         value: Rc<Expr>,
     },
