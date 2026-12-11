@@ -57,16 +57,16 @@ pub enum TokenType<'src> {
     Load,
     Search,
 
-    Values,  
-    Primary,    
+    Values,
+    Primary,
     Foreign,
-    Key,         
-    Table,       
-    ColumnInt,   
-    ColumnText,  
-    ColumnFloat, 
-    ColumnBool,  
-    ColumnArray, 
+    Key,
+    Table,
+    ColumnInt,
+    ColumnText,
+    ColumnFloat,
+    ColumnBool,
+    ColumnArray,
 
     // Comment?
     EOF, // End Of source File.
