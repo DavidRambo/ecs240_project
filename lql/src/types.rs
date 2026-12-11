@@ -211,7 +211,7 @@ pub enum Stmt<'a> {
 
 #[derive(Clone)]
 pub struct Program<'a> {
-    pub progs: Vec<Rc<Stmt<'a>>>,
+    pub statements: Vec<Rc<Stmt<'a>>>,
 }
 
 #[cfg(test)]
