@@ -1,8 +1,8 @@
-use lql::db::{ColType, Column, Db, RowView, Value};
-
-fn text(s: &str) -> Value {
-    Value::Str(s.to_string())
-}
+use lql::{
+    db::{Db, RowView},
+    types::{Column, Type},
+    utils::{val_float, val_int, val_str},
+};
 
 fn main() {
     let mut database = Db::new();
@@ -13,17 +13,17 @@ fn main() {
             vec![
                 Column {
                     name: "id".to_string(),
-                    ty: ColType::Int,
+                    ty: Type::Int,
                     primary: true,
                 },
                 Column {
                     name: "tag".to_string(),
-                    ty: ColType::Str,
+                    ty: Type::Str,
                     primary: false,
                 },
                 Column {
                     name: "score".to_string(),
-                    ty: ColType::Float,
+                    ty: Type::Float,
                     primary: false,
                 },
             ],
@@ -39,14 +39,11 @@ fn main() {
     ];
     for (id, tag, score) in data {
         database
-            .insert(
-                "Photo",
-                vec![Value::Int(id), text(tag), Value::Float(score)],
-            )
+            .insert("Photo", vec![val_int(id), val_str(tag), val_float(score)])
             .unwrap();
     }
 
-    let is_cat = |row: &RowView| row.get("tag") == text("cat");
+    let is_cat = |row: &RowView| row.get("tag") == val_str("cat");
 
     let all_cats = database.search("Photo", None, None, &is_cat).unwrap();
     println!(
@@ -65,7 +62,7 @@ fn main() {
     );
 
     database.index("Photo", "tag").unwrap();
-    let hint = Some(("tag", text("cat")));
+    let hint = Some(("tag", val_str("cat")));
     let fast = database.search("Photo", hint, None, &is_cat).unwrap();
     println!(
         "3. with index: {} rows, looked at {}",
@@ -73,25 +70,23 @@ fn main() {
         fast.scanned
     );
 
-    let duplicate = database.insert("Photo", vec![Value::Int(1), text("x"), Value::Float(0.0)]);
+    let duplicate = database.insert("Photo", vec![val_int(1), val_str("x"), val_float(0.0)]);
     println!("4. duplicate id: {:?}", duplicate);
 
-    let wrong_type = database.insert("Photo", vec![text("six"), text("x"), Value::Float(0.0)]);
+    let wrong_type = database.insert("Photo", vec![val_str("six"), val_str("x"), val_float(0.0)]);
     println!("5. wrong type: {:?}", wrong_type);
 
     let changed = database
         .update(
             "Photo",
-            vec![("tag".to_string(), text("lion"))],
-            &|row: &RowView| row.get("score") > Value::Float(0.8),
+            vec![("tag".to_string(), val_str("lion"))],
+            &|row: &RowView| row.get("score") > val_float(0.8),
         )
         .unwrap();
     println!("6. updated {} row", changed);
 
     let removed = database
-        .delete("Photo", &|row: &RowView| {
-            row.get("score") < Value::Float(0.3)
-        })
+        .delete("Photo", &|row: &RowView| row.get("score") < val_float(0.3))
         .unwrap();
     println!("7. deleted {} row", removed);
 
