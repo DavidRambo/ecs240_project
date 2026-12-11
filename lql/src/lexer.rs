@@ -203,8 +203,8 @@ impl<'src> Lexer<'src> {
 
         // Check Identifier for keywords
         let token_type = if let TokenType::Identifier(literal) = token_type {
-            let literal = literal.to_lowercase();
-            *self.keywords.get(literal.as_str()).unwrap_or(&token_type)
+            // let literal = literal.to_lowercase();
+            *self.keywords.get(literal/* .as_str()*/).unwrap_or(&token_type)
         } else {
             token_type
         };

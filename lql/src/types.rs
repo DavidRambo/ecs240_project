@@ -6,7 +6,7 @@
 //!
 //! The interpreter evaluates an LQLProg to an LQLValue.
 
-use crate::ast::{BinOp, CompOp};
+use crate::ast::{BinOp, CompOp, UnaryOp};
 use miette::miette;
 use std::{
     fmt::{self, Display},
@@ -161,6 +161,10 @@ pub enum Expr {
         left: Rc<Expr>,
         right: Rc<Expr>,
     },
+    Unary {
+        op: UnaryOp,
+        right: Rc<Expr>,
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -202,7 +206,7 @@ pub enum Command<'a> {
 #[derive(Clone, Debug)]
 pub enum Stmt<'a> {
     Let {
-        ty: Type,
+        ty: Option<Type>,
         name: String,
         value: Rc<Expr>,
     },
