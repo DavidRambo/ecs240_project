@@ -8,9 +8,9 @@ use std::{
 };
 
 use crate::{
-    ast::{self, CompOp},
+    ast::{self, CompOp, Program},
     db::{self, RowView},
-    lexer,
+    parser::Parser,
     types::*,
     utils::*,
 };
@@ -81,10 +81,11 @@ impl<W: Write> Interpreter<W> {
 
     // Entrypoint for running the interpreter on LQL source code.
     pub fn recv(&mut self, input: Arc<str>) -> Result<(), miette::Error> {
-        let mut lex = lexer::Lexer::new(&input);
-        let tokens = lex.tokenize();
-        // TODO: parse tokens
-        // TODO: call self.run() on parse tree
+        let mut parser = Parser::new(&input);
+        let Ok(syntax_tree) = parser.parse() else {
+            return Err(miette!("Parser error: "));
+        };
+        self.run(syntax_tree)?;
 
         Ok(())
     }
