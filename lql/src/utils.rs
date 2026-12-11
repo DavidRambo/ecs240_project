@@ -60,3 +60,36 @@ pub fn expr_array(items: Vec<Rc<Expr>>, ty: Type) -> Rc<Expr> {
         ty: Rc::new(ty),
     })
 }
+
+// For tests.
+pub fn check_value_for_int(expected: i64, res: Rc<LQLValue>) -> bool {
+    let literal = res.get_value().unwrap().as_literal().unwrap();
+    match literal {
+        Literal::Int(i) => expected == *i,
+        _ => false,
+    }
+}
+
+pub fn check_value_for_float(expected: f64, res: Rc<LQLValue>) -> bool {
+    let literal = res.get_value().unwrap().as_literal().unwrap();
+    match literal {
+        Literal::Float(f) => expected == *f,
+        _ => false,
+    }
+}
+
+pub fn check_value_for_str(expected: &str, res: Rc<LQLValue>) -> bool {
+    let literal = res.get_value().unwrap().as_literal().unwrap();
+    match literal {
+        Literal::Str(s) => expected == *s,
+        _ => false,
+    }
+}
+
+pub fn check_value_for_bool(expected: bool, res: Rc<LQLValue>) -> bool {
+    let literal = res.get_value().unwrap().as_literal().unwrap();
+    match literal {
+        Literal::Bool(b) => expected == *b,
+        _ => false,
+    }
+}

@@ -472,8 +472,8 @@ mod tests {
         let mut interp = Interpreter::new_tester(None);
         let res = interp.visit_expr(&prog);
         assert!(res.is_ok());
-        let expected = "42\n".as_bytes();
-        assert!(&interp.writer.starts_with(&expected));
+        let res = res.unwrap();
+        assert!(check_value_for_int(42, res));
     }
 
     #[test]
@@ -482,8 +482,8 @@ mod tests {
         let mut interp = Interpreter::new_tester(None);
         let res = interp.visit_expr(&prog);
         assert!(res.is_ok());
-        let expected = "4.2\n".as_bytes();
-        assert!(&interp.writer.starts_with(&expected));
+        let res = res.unwrap();
+        assert!(check_value_for_float(4.2, res));
     }
 
     #[test]
@@ -492,8 +492,8 @@ mod tests {
         let mut interp = Interpreter::new_tester(None);
         let res = interp.visit_expr(&prog);
         assert!(res.is_ok());
-        let expected = "42\n".as_bytes();
-        assert!(&interp.writer.starts_with(&expected));
+        let res = res.unwrap();
+        assert!(check_value_for_str("42", res));
     }
 
     #[test]
@@ -506,8 +506,8 @@ mod tests {
         let mut interp = Interpreter::new_tester(None);
         let res = interp.visit_expr(&prog);
         assert!(res.is_ok());
-        let expected = "84\n".as_bytes();
-        assert!(&interp.writer.starts_with(&expected));
+        let res = res.unwrap();
+        assert!(check_value_for_int(84, res));
     }
 
     #[test]
@@ -518,8 +518,10 @@ mod tests {
             right: expr_float(2.0),
         });
         let mut interp = Interpreter::new_tester(None);
-        assert!(interp.visit_expr(&prog).is_ok());
-        assert_eq!("40.0\n", interp.get_output_str().unwrap());
+        let res = interp.visit_expr(&prog);
+        assert!(res.is_ok());
+        let res = res.unwrap();
+        assert!(check_value_for_float(84.0, res));
     }
 
     #[test]
@@ -535,8 +537,10 @@ mod tests {
             }),
         });
         let mut interp = Interpreter::new_tester(None);
-        assert!(interp.visit_expr(&prog).is_ok());
-        assert_eq!("9.0\n", interp.get_output_str().unwrap());
+        let res = interp.visit_expr(&prog);
+        assert!(res.is_ok());
+        let res = res.unwrap();
+        assert!(check_value_for_float(9.0, res));
     }
 
     #[test]
@@ -554,8 +558,10 @@ mod tests {
             })),
         });
         let mut interp = Interpreter::new_tester(None);
-        assert!(interp.visit_expr(&prog).is_ok());
-        assert_eq!("true\n", interp.get_output_str().unwrap());
+        let res = interp.visit_expr(&prog);
+        assert!(res.is_ok());
+        let res = res.unwrap();
+        assert!(check_value_for_bool(true, res));
     }
 
     #[test]
