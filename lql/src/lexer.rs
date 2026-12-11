@@ -115,21 +115,21 @@ impl<'src> Lexer<'src> {
                 ("true", TokenType::True),
                 ("fn", TokenType::Fn),
                 ("return", TokenType::Return),
-                ("Create", TokenType::Create),
-                ("Index", TokenType::Index),
-                ("Info", TokenType::Info),
-                ("Insert", TokenType::Insert),
-                ("Load", TokenType::Load),
-                ("Search", TokenType::Search),
-                ("Values", TokenType::Values),
-                ("Primary", TokenType::Primary),
-                ("Foreign", TokenType::Foreign),
-                ("Key", TokenType::Key),
-                ("Int", TokenType::ColumnInt),
-                ("Text", TokenType::ColumnText),
-                ("Float", TokenType::ColumnFloat),
-                ("Bool", TokenType::ColumnBool),
-                ("Array", TokenType::ColumnArray),
+                ("create", TokenType::Create),
+                ("index", TokenType::Index),
+                ("info", TokenType::Info),
+                ("insert", TokenType::Insert),
+                ("load", TokenType::Load),
+                ("search", TokenType::Search),
+                ("values", TokenType::Values),
+                ("primary", TokenType::Primary),
+                ("foreign", TokenType::Foreign),
+                ("key", TokenType::Key),
+                ("int", TokenType::ColumnInt),
+                ("text", TokenType::ColumnText),
+                ("float", TokenType::ColumnFloat),
+                ("bool", TokenType::ColumnBool),
+                ("array", TokenType::ColumnArray),
             ]),
             error: None,
         };
@@ -203,8 +203,8 @@ impl<'src> Lexer<'src> {
 
         // Check Identifier for keywords
         let token_type = if let TokenType::Identifier(literal) = token_type {
-            // let literal = literal.to_lowercase();
-            *self.keywords.get(literal/* .as_str()*/).unwrap_or(&token_type)
+            let literal = literal.to_lowercase();
+            *self.keywords.get(literal.as_str()).unwrap_or(&token_type)
         } else {
             token_type
         };
