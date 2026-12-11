@@ -2,7 +2,7 @@
 //!
 //! The parser creates structured syntax trees with Stmt as top-level nodes.
 
-use crate::ast::{BinOp, CompOp};
+use crate::ast::{BinOp, CompOp, UnaryOp};
 use miette::miette;
 use std::{
     fmt::{self, Display},
@@ -155,6 +155,10 @@ pub enum Expr {
         left: Rc<Expr>,
         right: Rc<Expr>,
     },
+    Unary {
+        op: UnaryOp,
+        right: Rc<Expr>,
+    }
 }
 
 #[derive(Clone, Debug)]
