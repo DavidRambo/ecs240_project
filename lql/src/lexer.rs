@@ -57,16 +57,16 @@ pub enum TokenType<'src> {
     Load,
     Search,
 
-    Values,  
-    Primary,    
+    Values,
+    Primary,
     Foreign,
-    Key,         
-    Table,       
-    ColumnInt,   
-    ColumnText,  
-    ColumnFloat, 
-    ColumnBool,  
-    ColumnArray, 
+    Key,
+    Table,
+    ColumnInt,
+    ColumnText,
+    ColumnFloat,
+    ColumnBool,
+    ColumnArray,
 
     // Comment?
     EOF, // End Of source File.
@@ -115,21 +115,21 @@ impl<'src> Lexer<'src> {
                 ("true", TokenType::True),
                 ("fn", TokenType::Fn),
                 ("return", TokenType::Return),
-                ("Create", TokenType::Create),
-                ("Index", TokenType::Index),
-                ("Info", TokenType::Info),
-                ("Insert", TokenType::Insert),
-                ("Load", TokenType::Load),
-                ("Search", TokenType::Search),
-                ("Values", TokenType::Values),
-                ("Primary", TokenType::Primary),
-                ("Foreign", TokenType::Foreign),
-                ("Key", TokenType::Key),
-                ("Int", TokenType::ColumnInt),
-                ("Text", TokenType::ColumnText),
-                ("Float", TokenType::ColumnFloat),
-                ("Bool", TokenType::ColumnBool),
-                ("Array", TokenType::ColumnArray),
+                ("create", TokenType::Create),
+                ("index", TokenType::Index),
+                ("info", TokenType::Info),
+                ("insert", TokenType::Insert),
+                ("load", TokenType::Load),
+                ("search", TokenType::Search),
+                ("values", TokenType::Values),
+                ("primary", TokenType::Primary),
+                ("foreign", TokenType::Foreign),
+                ("key", TokenType::Key),
+                ("int", TokenType::ColumnInt),
+                ("text", TokenType::ColumnText),
+                ("float", TokenType::ColumnFloat),
+                ("bool", TokenType::ColumnBool),
+                ("array", TokenType::ColumnArray),
             ]),
             error: None,
         };
@@ -819,5 +819,25 @@ mod tests {
         let actual = lex.tokenize();
         assert_eq!(expected, actual);
         assert_eq!(4, actual.len());
+    }
+
+    #[test]
+    pub fn test_skip_newline_in_stmt() {
+        let input = Arc::from("x = 1 + 1\n+ 1;");
+        let mut lex = Lexer::new(&input);
+        #[rustfmt::skip]
+        let expected = vec![
+            Token { token: TokenType::Identifier("x"), offset: 0},
+            Token { token: TokenType::Equal, offset: 2},
+            Token { token: TokenType::Integer(1), offset: 4},
+            Token { token: TokenType::Plus, offset: 6},
+            Token { token: TokenType::Integer(1), offset: 8},
+            Token { token: TokenType::Plus, offset: 10},
+            Token { token: TokenType::Integer(1), offset: 12},
+            Token { token: TokenType::Semicolon, offset: 13},
+        ];
+        let actual = lex.tokenize();
+        assert_eq!(8, actual.len());
+        assert_eq!(expected, actual);
     }
 }

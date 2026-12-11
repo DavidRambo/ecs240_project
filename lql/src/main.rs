@@ -29,14 +29,6 @@ enum Commands {
 }
 
 fn main() -> miette::Result<()> {
-    // let input = Arc::from("Line 1 is okay.\nLine 2, however...  #");
-    // let mut lex = Lexer::new(&input);
-    // lex.tokenize();
-
-    // let prog = Rc::new(LQLProg::Expr(Rc::new(Expr::Literal(Literal::Int(42)))));
-    // let mut interp = Interpreter::new();
-    // let _ = interp.eval(&prog);
-
     let cli = Cli::parse();
 
     match (cli.script, cli.checker) {

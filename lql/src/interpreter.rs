@@ -8,9 +8,9 @@ use std::{
 };
 
 use crate::{
-    ast::{self, CompOp},
+    ast::{self, CompOp, Program},
     db::{self, RowView},
-    lexer,
+    parser::Parser,
     types::*,
     utils::*,
 };
@@ -73,30 +73,19 @@ impl Interpreter<Vec<u8>> {
 impl<W: Write> Interpreter<W> {
     // Interprets a complete LQL script.
     pub fn run(&mut self, script: Program) -> Result<(), miette::Error> {
-        for prog in script.progs {
-            self.eval(&prog)?;
+        for stmt in script.statements {
+            self.visit_stmt(&stmt)?;
         }
-        Ok(())
-    }
-
-    // Evaluates a concrete syntax tree, providing output and updating the runtime state.
-    pub fn eval(&mut self, prog: &Rc<LQLProg>) -> Result<(), miette::Error> {
-        let res = match prog.as_ref() {
-            LQLProg::Expr(expr) => self.visit_expr(expr),
-            LQLProg::Stmt(stmt) => self.visit_stmt(stmt),
-        }?;
-
-        let _ = writeln!(self.writer, "{}", res);
-
         Ok(())
     }
 
     // Entrypoint for running the interpreter on LQL source code.
     pub fn recv(&mut self, input: Arc<str>) -> Result<(), miette::Error> {
-        let mut lex = lexer::Lexer::new(&input);
-        let tokens = lex.tokenize();
-        // TODO: parse tokens
-        // TODO: call self.run() on parse tree
+        let mut parser = Parser::new(&input);
+        let Ok(syntax_tree) = parser.parse() else {
+            return Err(miette!("Parser error: "));
+        };
+        self.run(syntax_tree)?;
 
         Ok(())
     }
@@ -121,6 +110,7 @@ trait Visitor<T> {
         lhs: &Rc<Expr>,
         rhs: &Rc<Expr>,
     ) -> Result<Rc<T>, miette::Error>;
+    fn visit_unary(&mut self, op: &ast::UnaryOp, rhs: &Rc<Expr>) -> Result<Rc<T>, miette::Error>;
 }
 
 impl<W: Write> Visitor<LQLValue> for Interpreter<W> {
@@ -205,6 +195,7 @@ impl<W: Write> Visitor<LQLValue> for Interpreter<W> {
                 ast::BinOp::MathOp(math_op) => self.visit_mathop(*math_op, left, right),
             },
             Expr::Var(name) => self.visit_var(name),
+            Expr::Unary { op, right } => self.visit_unary(op, right),
         }
     }
 
@@ -220,10 +211,10 @@ impl<W: Write> Visitor<LQLValue> for Interpreter<W> {
 
     fn visit_literal(&mut self, literal: Literal) -> Result<Rc<LQLValue>, miette::Error> {
         match literal {
-            Literal::Int(a) => Ok(Rc::new(new_int(a))),
-            Literal::Float(a) => Ok(Rc::new(new_float(a))),
-            Literal::Bool(a) => Ok(Rc::new(new_bool(a))),
-            Literal::Str(a) => Ok(Rc::new(new_str(a))),
+            Literal::Int(a) => Ok(Rc::new(lql_int(a))),
+            Literal::Float(a) => Ok(Rc::new(lql_float(a))),
+            Literal::Bool(a) => Ok(Rc::new(lql_bool(a))),
+            Literal::Str(a) => Ok(Rc::new(lql_str(a))),
         }
     }
 
@@ -244,11 +235,11 @@ impl<W: Write> Visitor<LQLValue> for Interpreter<W> {
         {
             match op {
                 CompOp::And if !b => {
-                    return Ok(Rc::new(new_bool(false)));
+                    return Ok(Rc::new(lql_bool(false)));
                 }
                 CompOp::And => {}
                 CompOp::Or if *b => {
-                    return Ok(Rc::new(new_bool(true)));
+                    return Ok(Rc::new(lql_bool(true)));
                 }
                 _ => (),
             }
@@ -273,7 +264,7 @@ impl<W: Write> Visitor<LQLValue> for Interpreter<W> {
             ) => {
                 if matches!(op, ast::CompOp::Eq) {
                     if a.len() != b.len() {
-                        return Ok(Rc::new(new_bool(false)));
+                        return Ok(Rc::new(lql_bool(false)));
                     }
 
                     for (aval, bval) in a.iter().zip(b) {
@@ -285,13 +276,13 @@ impl<W: Write> Visitor<LQLValue> for Interpreter<W> {
                         };
                         let res = cmp_vals(alit, blit, op);
                         if !res {
-                            return Ok(Rc::new(new_bool(false)));
+                            return Ok(Rc::new(lql_bool(false)));
                         }
                     }
                     true
                 } else if matches!(op, ast::CompOp::Ne) {
                     if a.len() != b.len() {
-                        return Ok(Rc::new(new_bool(true)));
+                        return Ok(Rc::new(lql_bool(true)));
                     }
 
                     for (aval, bval) in a.iter().zip(b) {
@@ -303,7 +294,7 @@ impl<W: Write> Visitor<LQLValue> for Interpreter<W> {
                         };
                         let res = cmp_vals(alit, blit, op);
                         if !res {
-                            return Ok(Rc::new(new_bool(true)));
+                            return Ok(Rc::new(lql_bool(true)));
                         }
                     }
                     false
@@ -323,9 +314,9 @@ impl<W: Write> Visitor<LQLValue> for Interpreter<W> {
                 }
             }
         } {
-            Ok(Rc::new(new_bool(true)))
+            Ok(Rc::new(lql_bool(true)))
         } else {
-            Ok(Rc::new(new_bool(false)))
+            Ok(Rc::new(lql_bool(false)))
         }
     }
 
@@ -404,6 +395,31 @@ impl<W: Write> Visitor<LQLValue> for Interpreter<W> {
             _ => unreachable!("visit_array() should only ever be called on an ast::Expr::Array"),
         }
     }
+
+    fn visit_unary(
+        &mut self,
+        op: &ast::UnaryOp,
+        rhs: &Rc<Expr>,
+    ) -> Result<Rc<LQLValue>, miette::Error> {
+        let val = self.visit_expr(rhs)?;
+        let val = val.get_value()?;
+
+        if val.get_type() != Type::Bool {
+            return Err(miette!(
+                "Cannot apply bang unary op to a Type::{}",
+                val.get_type()
+            ));
+        }
+        let val = val.as_literal().expect("Already verified it is a Bool");
+        match op {
+            ast::UnaryOp::Unary(unary) => match unary {
+                ast::Unary::Bang => match val {
+                    Literal::Bool(b) => Ok(Rc::new(lql_bool(!b))),
+                    _ => unreachable!("Verified that val is a Bool"),
+                },
+            },
+        }
+    }
 }
 
 fn create_predicate(filter: Option<Rc<Filter>>) -> Box<dyn Fn(&RowView) -> bool> {
@@ -451,7 +467,7 @@ fn eval_int_math(op: ast::MathOp, a: i64, b: i64) -> Result<Rc<LQLValue>, Error>
         ast::MathOp::Mul => a.wrapping_mul(b),
     };
 
-    Ok(Rc::new(new_int(res)))
+    Ok(Rc::new(lql_int(res)))
 }
 
 fn eval_float_math(op: ast::MathOp, a: f64, b: f64) -> Result<Rc<LQLValue>, Error> {
@@ -468,7 +484,7 @@ fn eval_float_math(op: ast::MathOp, a: f64, b: f64) -> Result<Rc<LQLValue>, Erro
         ast::MathOp::Mul => a * b,
     };
 
-    Ok(Rc::new(new_float(res)))
+    Ok(Rc::new(lql_float(res)))
 }
 
 #[cfg(test)]
@@ -479,64 +495,66 @@ mod tests {
 
     #[test]
     pub fn test_lqlval_int() {
-        let prog = Rc::new(LQLProg::Expr(expr_int(42)));
+        let prog = expr_int(42);
         let mut interp = Interpreter::new_tester(None);
-        let res = interp.eval(&prog);
+        let res = interp.visit_expr(&prog);
         assert!(res.is_ok());
-        let expected = "42\n".as_bytes();
-        assert!(&interp.writer.starts_with(&expected));
+        let res = res.unwrap();
+        assert!(check_value_for_int(42, res));
     }
 
     #[test]
     pub fn test_lqlval_float() {
-        let prog = Rc::new(LQLProg::Expr(expr_float(4.2)));
+        let prog = expr_float(4.2);
         let mut interp = Interpreter::new_tester(None);
-        let res = interp.eval(&prog);
+        let res = interp.visit_expr(&prog);
         assert!(res.is_ok());
-        let expected = "4.2\n".as_bytes();
-        assert!(&interp.writer.starts_with(&expected));
+        let res = res.unwrap();
+        assert!(check_value_for_float(4.2, res));
     }
 
     #[test]
     pub fn test_lqlval_string() {
-        let prog = Rc::new(LQLProg::Expr(expr_str(&"42")));
+        let prog = expr_str(&"42");
         let mut interp = Interpreter::new_tester(None);
-        let res = interp.eval(&prog);
+        let res = interp.visit_expr(&prog);
         assert!(res.is_ok());
-        let expected = "42\n".as_bytes();
-        assert!(&interp.writer.starts_with(&expected));
+        let res = res.unwrap();
+        assert!(check_value_for_str("42", res));
     }
 
     #[test]
     pub fn test_add_int() {
-        let prog = Rc::new(LQLProg::Expr(Rc::new(Expr::Binary {
+        let prog = Rc::new(Expr::Binary {
             op: BinOp::MathOp(MathOp::Add),
             left: expr_int(42),
             right: expr_int(42),
-        })));
+        });
         let mut interp = Interpreter::new_tester(None);
-        let res = interp.eval(&prog);
+        let res = interp.visit_expr(&prog);
         assert!(res.is_ok());
-        let expected = "84\n".as_bytes();
-        assert!(&interp.writer.starts_with(&expected));
+        let res = res.unwrap();
+        assert!(check_value_for_int(84, res));
     }
 
     #[test]
     pub fn test_sub_int_float() {
-        let prog = Rc::new(LQLProg::Expr(Rc::new(Expr::Binary {
+        let prog = Rc::new(Expr::Binary {
             op: BinOp::MathOp(MathOp::Sub),
             left: expr_int(42),
             right: expr_float(2.0),
-        })));
+        });
         let mut interp = Interpreter::new_tester(None);
-        assert!(interp.eval(&prog).is_ok());
-        assert_eq!("40.0\n", interp.get_output_str().unwrap());
+        let res = interp.visit_expr(&prog);
+        assert!(res.is_ok());
+        let res = res.unwrap();
+        assert!(check_value_for_float(40.0, res));
     }
 
     #[test]
     pub fn test_add_mul() {
         // 2 + (2.0 * 3.5) = 9.0
-        let prog = Rc::new(LQLProg::Expr(Rc::new(Expr::Binary {
+        let prog = Rc::new(Expr::Binary {
             op: BinOp::MathOp(MathOp::Add),
             left: expr_int(2),
             right: Rc::new(Expr::Binary {
@@ -544,16 +562,18 @@ mod tests {
                 left: expr_float(2.0),
                 right: expr_float(3.5),
             }),
-        })));
+        });
         let mut interp = Interpreter::new_tester(None);
-        assert!(interp.eval(&prog).is_ok());
-        assert_eq!("9.0\n", interp.get_output_str().unwrap());
+        let res = interp.visit_expr(&prog);
+        assert!(res.is_ok());
+        let res = res.unwrap();
+        assert!(check_value_for_float(9.0, res));
     }
 
     #[test]
     pub fn test_array_eq() {
         // [1, 2, 3] == [1, 2, 3]
-        let prog = Rc::new(LQLProg::Expr(Rc::new(Expr::Binary {
+        let prog = Rc::new(Expr::Binary {
             op: BinOp::CompOp(ast::CompOp::Eq),
             left: (Rc::new(Expr::Array {
                 container: vec![expr_int(1), expr_int(2), expr_int(3)].into(),
@@ -563,16 +583,18 @@ mod tests {
                 container: vec![expr_int(1), expr_int(2), expr_int(3)].into(),
                 ty: Rc::new(Type::Int),
             })),
-        })));
+        });
         let mut interp = Interpreter::new_tester(None);
-        assert!(interp.eval(&prog).is_ok());
-        assert_eq!("true\n", interp.get_output_str().unwrap());
+        let res = interp.visit_expr(&prog);
+        assert!(res.is_ok());
+        let res = res.unwrap();
+        assert!(check_value_for_bool(true, res));
     }
 
     #[test]
     pub fn test_array_mathop_err() {
         // [1, 2, 3] == [1, 2, 3]
-        let prog = Rc::new(LQLProg::Expr(Rc::new(Expr::Binary {
+        let prog = Rc::new(Expr::Binary {
             op: BinOp::MathOp(MathOp::Sub),
             left: (Rc::new(Expr::Array {
                 container: vec![expr_int(1), expr_int(2), expr_int(3)].into(),
@@ -582,24 +604,31 @@ mod tests {
                 container: vec![expr_int(1), expr_int(2), expr_int(3)].into(),
                 ty: Rc::new(Type::Int),
             })),
-        })));
+        });
         let mut interp = Interpreter::new_tester(None);
-        assert!(interp.eval(&prog).is_err());
+        assert!(interp.visit_expr(&prog).is_err());
     }
 
     #[test]
     pub fn test_set_new_var() {
-        let line1 = Rc::new(LQLProg::Stmt(Rc::new(Stmt::Let {
-            ty: Type::Int,
+        let line1 = Rc::new(Stmt::Let {
+            ty: Some(Type::Int),
             name: "x".to_string(),
             value: expr_int(3),
-        })));
-        let line2 = Rc::new(LQLProg::Expr(expr_var("x")));
+        });
+        let line2 = Rc::new(Stmt::Let {
+            ty: Some(Type::Int),
+            name: "y".to_string(),
+            value: expr_var("x"),
+        });
         let prog = Program {
-            progs: vec![line1, line2],
+            statements: vec![line1, line2],
         };
         let mut interp = Interpreter::new_tester(None);
         assert!(interp.run(prog).is_ok());
-        assert_eq!("Ok\n3\n", interp.get_output_str().unwrap());
+        assert_eq!("x", interp.vars[0]);
+        assert_eq!("y", interp.vars[1]);
+        // TODO: Need to check that interp.vals contains the correct values.
+        // Or I need a PRINT statement.
     }
 }
