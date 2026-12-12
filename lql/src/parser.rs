@@ -148,6 +148,10 @@ impl<'src> Parser<'src> {
 
         // basic pratt parsing
         let mut lhs = match self.peak_next(0)? {
+            TokenType::String(s) => {
+                self.go_next();
+                Rc::new(Expr::Literal(Literal::Str(s.to_string())))
+            }
             TokenType::Bang => {
                 let op = self.peak_next(0)?;
                 // consume op
@@ -189,6 +193,28 @@ impl<'src> Parser<'src> {
                 
                 expr_val
             }
+            TokenType::LBracket => {
+                self.go_next(); // consume '['
+
+                let mut items: Vec<Rc<Expr>> = vec![];
+                loop {
+                    if self.peak_next(0)? == TokenType::RBracket {
+                        self.go_next(); // consume ']'
+                        break;
+                    }
+                    let (_ty, item) = self.parse_expression(0)?;
+                    items.push(item);
+
+                    match self.peak_next(0)? {
+                        TokenType::Comma => self.go_next(),
+                        TokenType::RBracket => {}   // loop will consume it
+                        _ => return Err("expected ',' or ']' in array"),
+                    }
+                }
+
+                let ty = self.infer_array_elem_type(&items)?;
+                Rc::new(Expr::Array { container: items, ty: Rc::new(ty) })
+            }
             _ => return Err("Invalid expression format")
         };
 
@@ -211,6 +237,35 @@ impl<'src> Parser<'src> {
         }
 
         Ok((None, lhs))
+    }
+
+    fn infer_array_elem_type(&self, items: &[Rc<Expr>]) -> ParseResult<Type> {
+        let Some(first) = items.first() else {
+            return Err("cannot infer type of empty array");
+        };
+        match &**first {
+            Expr::Literal(Literal::Int(_)) => Ok(Type::Int),
+            Expr::Literal(Literal::Float(_)) => Ok(Type::Float),
+            Expr::Literal(Literal::Str(_)) => Ok(Type::Str),
+            Expr::Literal(Literal::Bool(_)) => Ok(Type::Bool),
+            Expr::Array { ty, .. } => Ok(Type::Array(Rc::clone(ty))),
+            _ => Err("cannot infer array element type here"),
+        }
+    }
+
+    fn parse_type(&mut self) -> ParseResult<Type> {
+        match self.peak_next(0)? {
+            TokenType::ColumnArray => {
+                self.go_next();
+                if self.peak_next(0)? != TokenType::LAng { return Err("expected '<'"); }
+                self.go_next();
+                let inner = self.parse_type()?;
+                if self.peak_next(0)? != TokenType::RAng { return Err("expected '>'"); }
+                self.go_next();
+                Ok(Type::Array(Rc::new(inner)))
+            }
+            t => self.lexer_ast_type_conversion(t).map(|ty| { self.go_next(); ty }),
+        }
     }
 
     // TODO:: Unary ops (not strictly necessary, could just be sugared out)
@@ -711,9 +766,33 @@ fn basic_insert_columns_only() -> Result<(), Box<dyn std::error::Error>> {
 
     Ok(())
 }
+
 #[test]
 fn basic_insert_with_literals() -> Result<(), Box<dyn std::error::Error>> {
     let src_str: &Arc<str> = &Arc::from("Insert book Values ((3, \"chapters1\"), (1.0, \"chapters2\"));");
+
+    let mut lexer = Lexer::new(src_str);
+    let tokens: Vec<Token<'_>> = lexer.tokenize();
+
+    for token in tokens {
+        println!("{:?}", token.token);
+    }
+
+    println!("");
+    println!("PARSING");
+    let mut parser = Parser::new(src_str);
+    let parse_result = parser.parse()?;
+
+    for statement in parse_result.statements {
+        println!("{:?}", statement);
+    }
+
+    Ok(())
+}
+
+#[test]
+fn basic_insert_with_literals_arrays_strings() -> Result<(), Box<dyn std::error::Error>> {
+    let src_str: &Arc<str> = &Arc::from("Insert book Values (([1, 2, 3], [0.1]), (1.0));");
 
     let mut lexer = Lexer::new(src_str);
     let tokens: Vec<Token<'_>> = lexer.tokenize();
@@ -779,6 +858,8 @@ fn math_op_assign_expr_test() -> Result<(), Box<dyn std::error::Error>> {
 
     Ok(())
 }
+
+
 
 #[test]
 fn bin_op_assign_expr_test() -> Result<(), Box<dyn std::error::Error>> {
@@ -852,7 +933,7 @@ fn assign_with_variable_expression() -> Result<(), Box<dyn std::error::Error>> {
 #[test]
 fn basic_insert_full() -> Result<(), Box<dyn std::error::Error>> {
     let src_str: &Arc<str> =
-        &Arc::from("Insert book (id, name, length) Values (0, \"The Name of the Wind\", 3);");
+        &Arc::from("Insert book Values ((0, \"The Name of the Wind\", 3));");
 
     let mut lexer = Lexer::new(src_str);
     let tokens: Vec<Token<'_>> = lexer.tokenize();
@@ -876,7 +957,7 @@ fn basic_insert_full() -> Result<(), Box<dyn std::error::Error>> {
 #[test]
 fn multiple_statement_types() -> Result<(), Box<dyn std::error::Error>> {
     let src_str: &Arc<str> = &Arc::from(
-        "Create book (id Int Primary Key, name Text,); Insert book (id, name) Values (0, \"The Name of the Wind\", 3);",
+        "Create book (id Int Primary Key, name Text,); Insert book Values ((0, \"The Name of the Wind\", 3));",
     );
 
     let mut lexer = Lexer::new(src_str);
