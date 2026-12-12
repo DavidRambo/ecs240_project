@@ -234,7 +234,13 @@ impl Checker {
                     }
                 }
             }
-            Expr::Unary { op, right } => todo!("Need to check unary expression"),
+            Expr::Unary { op: _, right } => {
+                let operand_ty = self.type_of(right)?;
+                if operand_ty != Type::Bool {
+                    return Err(format!("Unary ! expects Bool, got {}", operand_ty));
+                }
+                Ok(Type::Bool)
+            }
         }
     }
 }
