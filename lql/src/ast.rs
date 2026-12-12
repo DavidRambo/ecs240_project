@@ -23,20 +23,24 @@ pub enum MathOp {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Unary {
+    Bang,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub enum BinOp {
     CompOp(CompOp),
     MathOp(MathOp),
 }
 
-#[derive(Clone)]
-pub enum LQLProg<'a> {
-    Expr(Rc<Expr>),
-    Stmt(Rc<Stmt<'a>>),
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum UnaryOp {
+    Unary(Unary),
 }
 
 #[derive(Clone)]
 pub struct Program<'a> {
-    pub progs: Vec<Rc<LQLProg<'a>>>,
+    pub statements: Vec<Rc<Stmt<'a>>>,
 }
 
 pub mod build {
@@ -46,6 +50,13 @@ pub mod build {
     use crate::types::{Filter, Value};
 
     use super::*;
+
+    pub fn unary(op: UnaryOp, right: &Rc<Expr>) -> Rc<Expr> {
+        Rc::new(Expr::Unary {
+            op,
+            right: Rc::clone(right),
+        })
+    }
 
     pub fn bin(op: BinOp, left: &Rc<Expr>, right: &Rc<Expr>) -> Rc<Expr> {
         Rc::new(Expr::Binary {
@@ -97,6 +108,7 @@ pub mod build {
             cost_limit,
         })
     }
+
     pub fn let_<'a>(ty: Option<Type>, name: &'a str, value: Expr) -> Stmt<'a> {
         Stmt::Let {
             ty,

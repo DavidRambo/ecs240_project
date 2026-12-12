@@ -18,19 +18,19 @@ pub fn val_bool(b: bool) -> Rc<Value> {
     Rc::new(Value::Literal(Literal::Bool(b)))
 }
 
-pub fn new_bool(b: bool) -> LQLValue {
+pub fn lql_bool(b: bool) -> LQLValue {
     LQLValue::Value(Rc::new(Value::Literal(Literal::Bool(b))))
 }
 
-pub fn new_int(i: i64) -> LQLValue {
+pub fn lql_int(i: i64) -> LQLValue {
     LQLValue::Value(Rc::new(Value::Literal(Literal::Int(i))))
 }
 
-pub fn new_float(f: f64) -> LQLValue {
+pub fn lql_float(f: f64) -> LQLValue {
     LQLValue::Value(Rc::new(Value::Literal(Literal::Float(f))))
 }
 
-pub fn new_str(s: String) -> LQLValue {
+pub fn lql_str(s: String) -> LQLValue {
     LQLValue::Value(Rc::new(Value::Literal(Literal::Str(s))))
 }
 
@@ -59,4 +59,37 @@ pub fn expr_array(items: Vec<Rc<Expr>>, ty: Type) -> Rc<Expr> {
         container: items,
         ty: Rc::new(ty),
     })
+}
+
+// For tests.
+pub fn check_value_for_int(expected: i64, res: Rc<LQLValue>) -> bool {
+    let literal = res.get_value().unwrap().as_literal().unwrap();
+    match literal {
+        Literal::Int(i) => expected == *i,
+        _ => false,
+    }
+}
+
+pub fn check_value_for_float(expected: f64, res: Rc<LQLValue>) -> bool {
+    let literal = res.get_value().unwrap().as_literal().unwrap();
+    match literal {
+        Literal::Float(f) => expected == *f,
+        _ => false,
+    }
+}
+
+pub fn check_value_for_str(expected: &str, res: Rc<LQLValue>) -> bool {
+    let literal = res.get_value().unwrap().as_literal().unwrap();
+    match literal {
+        Literal::Str(s) => expected == *s,
+        _ => false,
+    }
+}
+
+pub fn check_value_for_bool(expected: bool, res: Rc<LQLValue>) -> bool {
+    let literal = res.get_value().unwrap().as_literal().unwrap();
+    match literal {
+        Literal::Bool(b) => expected == *b,
+        _ => false,
+    }
 }
