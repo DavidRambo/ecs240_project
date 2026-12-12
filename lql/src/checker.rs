@@ -73,32 +73,30 @@ impl Checker {
                 Ok(())
             }
 
-            Command::Insert { table, values } => {
-                let cols = self
-                    .tables
-                    .get(table)
+            Command::Insert { table, rows } => {
+                let cols = self.tables.get(table)
                     .ok_or_else(|| format!("Insert: table {} not declared", table))?
                     .clone();
-                if values.len() != cols.len() {
-                    return Err(format!(
-                        "Insert {}: expected {} values but got {}",
-                        table,
-                        cols.len(),
-                        values.len()
-                    ));
-                }
-                for (col, val) in cols.iter().zip(values.iter()) {
-                    let actual = self.type_of(val)?;
-                    if actual != col.ty {
+                
+                for (row_idx, row) in rows.iter().enumerate() {
+                    if row.len() != cols.len() {
                         return Err(format!(
-                            "Insert {}: column {} expects {} but got {}",
-                            table, col.name, col.ty, actual
+                            "Insert {} row {}: expected {} values but got {}",
+                            table, row_idx + 1, cols.len(), row.len()
                         ));
+                    }
+                    for (col, val) in cols.iter().zip(row.iter()) {
+                        let actual = self.type_of(val)?;
+                        if actual != col.ty {
+                            return Err(format!(
+                                "Insert {} row {}: column {} expects {} but got {}",
+                                table, row_idx + 1, col.name, col.ty, actual
+                            ));
+                        }
                     }
                 }
                 Ok(())
             }
-
             Command::Index { table, column } => {
                 let cols = self
                     .tables
@@ -320,14 +318,14 @@ mod tests {
     fn insert_ok() {
         let p = prog(vec![
             build::create("Photo", photo_cols()),
-            build::insert("Photo", vec![expr_int(1), expr_str("cat"), expr_float(0.9)]),
+            build::insert("Photo", vec![vec![expr_int(1), expr_str("cat"), expr_float(0.9)]]),
         ]);
         assert!(check(&p).is_ok());
     }
 
     #[test]
     fn insert_unknown_table_rejected() {
-        let p = prog(vec![build::insert("NoSuch", vec![expr_int(1)])]);
+        let p = prog(vec![build::insert("NoSuch", vec![vec![expr_int(1)]])]);
         assert!(check(&p).is_err());
     }
 
@@ -335,7 +333,7 @@ mod tests {
     fn insert_wrong_arity_rejected() {
         let p = prog(vec![
             build::create("Photo", photo_cols()),
-            build::insert("Photo", vec![expr_int(1)]),
+            build::insert("Photo", vec![vec![expr_int(1)]]),
         ]);
         assert!(check(&p).is_err());
     }
@@ -346,7 +344,7 @@ mod tests {
             build::create("Photo", photo_cols()),
             build::insert(
                 "Photo",
-                vec![expr_str("one"), expr_str("cat"), expr_float(0.9)],
+                vec![vec![expr_str("one"), expr_str("cat"), expr_float(0.9)]],
             ),
         ]);
         assert!(check(&p).is_err());

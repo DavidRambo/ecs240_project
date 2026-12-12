@@ -81,10 +81,10 @@ pub mod build {
         })
     }
 
-    pub fn insert<'a>(table: &'a str, values: Vec<Rc<Expr>>) -> Stmt<'a> {
+    pub fn insert<'a>(table: &'a str, rows: Vec<Vec<Rc<Expr>>>) -> Stmt<'a> {
         Stmt::Command(Command::Insert {
             table: table.to_string(),
-            values,
+            rows,
         })
     }
 

@@ -68,6 +68,10 @@ pub enum TokenType<'src> {
     ColumnBool,
     ColumnArray,
 
+    Hint,
+    Filter,
+    Limit,
+
     // Comment?
     EOF, // End Of source File.
 
@@ -130,6 +134,9 @@ impl<'src> Lexer<'src> {
                 ("float", TokenType::ColumnFloat),
                 ("bool", TokenType::ColumnBool),
                 ("array", TokenType::ColumnArray),
+                ("hint", TokenType::Hint),
+                ("filter", TokenType::Filter),
+                ("limit", TokenType::Limit),
             ]),
             error: None,
         };

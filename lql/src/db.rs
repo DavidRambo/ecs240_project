@@ -728,7 +728,7 @@ mod tests {
                 .into(),
             ],
         )
-        .unwrap();
+        .unwrap_err();
 
         db.insert(
             "Note",
@@ -739,7 +739,7 @@ mod tests {
                 val_bool(false),
                 Value::Array {
                     container: vec![],
-                    ty: Rc::new(Type::Int),
+                    ty: Rc::new(Type::Float),
                 }
                 .into(),
             ],
