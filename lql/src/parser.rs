@@ -432,7 +432,46 @@ impl<'src> Parser<'src> {
     }
 
     pub fn value_field_callback(&mut self) -> ParseResult<Expr> {
-        Err("value_field_callback not implemented")
+        
+        if self.peak_next(0)? != TokenType::LParen {
+            return Err("expected '(' to start a value row");
+        }
+        // consume open paren
+        self.go_next();
+
+        let mut items: Vec<Rc<Expr>> = vec![];
+        loop {
+            match self.peak_next(0)? {
+                TokenType::RParen => {
+                    // consume close paren of this row
+                    self.go_next();
+                    break;
+                }
+                TokenType::String(s) => {
+                    self.go_next();
+                    items.push(Rc::new(Expr::Literal(Literal::Str(s.to_string()))));
+                }
+                _ => {
+                    let (_ty, expr) = self.parse_expression(0)?;
+                    items.push(expr);
+                }
+            }
+
+            // separator between items (trailing comma allowed)
+            if self.peak_next(0)? == TokenType::Comma {
+                self.go_next();
+            }
+        }
+
+        // separator between rows
+        if matches!(self.peak_next(0), Ok(TokenType::Comma)) {
+            self.go_next();
+        }
+
+        Ok(Expr::Array {
+            container: items,
+            ty: Rc::new(Type::Str)
+        })
     }
 
     pub fn insert(&mut self) -> ParseResult<Stmt<'src>> {
@@ -652,7 +691,29 @@ fn basic_multi_statement_types() -> Result<(), Box<dyn std::error::Error>> {
 
 #[test]
 fn basic_insert_columns_only() -> Result<(), Box<dyn std::error::Error>> {
-    let src_str: &Arc<str> = &Arc::from("Insert book Values ();");
+    let src_str: &Arc<str> = &Arc::from("Insert book Values ((\"book1\", \"chapters1\"), (\"book2\", \"chapters2\"));");
+
+    let mut lexer = Lexer::new(src_str);
+    let tokens: Vec<Token<'_>> = lexer.tokenize();
+
+    for token in tokens {
+        println!("{:?}", token.token);
+    }
+
+    println!("");
+    println!("PARSING");
+    let mut parser = Parser::new(src_str);
+    let parse_result = parser.parse()?;
+
+    for statement in parse_result.statements {
+        println!("{:?}", statement);
+    }
+
+    Ok(())
+}
+#[test]
+fn basic_insert_with_literals() -> Result<(), Box<dyn std::error::Error>> {
+    let src_str: &Arc<str> = &Arc::from("Insert book Values ((3, \"chapters1\"), (1.0, \"chapters2\"));");
 
     let mut lexer = Lexer::new(src_str);
     let tokens: Vec<Token<'_>> = lexer.tokenize();
