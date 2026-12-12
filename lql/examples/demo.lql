@@ -1,0 +1,1 @@
+Create Photo (id Int Primary Key, tag Text, score Float,);
