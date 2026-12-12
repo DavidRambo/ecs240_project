@@ -142,6 +142,10 @@ impl<'src> Parser<'src> {
     }
 
     pub fn parse_expression(&mut self, min_bp: u8) -> ParseResult<(Option<Type>, Rc<Expr>)> {
+        if self.peak_next(0)? == TokenType::Search {
+            return Ok((None, self.search()?))
+        }
+
         // basic pratt parsing
         let mut lhs = match self.peak_next(0)? {
             TokenType::Bang => {
@@ -330,12 +334,18 @@ impl<'src> Parser<'src> {
                         //consume type token
                         self.go_next();
 
-                        println!("PEAKING NEXT: {:?}", self.peak_next(0)?);
 
                         match self.peak_next(0)? {
                             TokenType::Comma => {
                                 //consume comma
                                 self.go_next();
+                                Ok(build::field(
+                                    name,
+                                    self.lexer_ast_type_conversion(token)?,
+                                    false,
+                                ))
+                            }
+                            TokenType::RParen => {
                                 Ok(build::field(
                                     name,
                                     self.lexer_ast_type_conversion(token)?,
@@ -452,6 +462,47 @@ impl<'src> Parser<'src> {
         // Parse Values
     }
 
+    pub fn index(&mut self) -> ParseResult<Stmt<'src>> {
+        // consume index token
+        self.go_next();
+
+        match self.peak_next(0)? {
+            TokenType::Identifier(table_str) => {
+                // consume identifier
+                self.go_next();
+
+                match self.peak_next(0)? {
+                    TokenType::Identifier(column_str) => {
+                        //consume identifier for column
+                        self.go_next();
+                        if self.peak_next(0)? == TokenType::Semicolon {
+                            // consume semicolon
+                            self.go_next();
+                        }
+
+                        Ok(build::index(table_str, column_str))
+                    }
+                    _ => {
+                        Err("Expected identifier for column")
+                    }
+                }
+            }
+            _ => {
+                Err("Expected index to have identifier")
+            }
+        }
+    }
+
+    pub fn search(&mut self) -> ParseResult<> {
+        // consume search keyword token
+        self.go_next();
+        match self.peak_next(0)? {
+            _ => {
+                Err("")
+            }
+        }
+    }
+
     pub fn assign(&mut self, name: &'src str) -> ParseResult<Stmt<'src>> {
         println!("ASSIGN: {:?}", self.peak_next(0)?);
         match self.peak_next(0)? {
@@ -544,6 +595,47 @@ fn basic_multi_statement_types() -> Result<(), Box<dyn std::error::Error>> {
 
     println!("");
     println!("PARSING");
+    let mut parser = Parser::new(src_str);
+    let parse_result = parser.parse()?;
+
+    for statement in parse_result.statements {
+        println!("{:?}", statement);
+    }
+
+    Ok(())
+}
+
+fn basic_index_test() -> Result<(), Box<dyn std::error::Error>> {
+    let src_str: &Arc<str> = &Arc::from("Create camera(name Text); Index camera name;");
+
+    let mut lexer = Lexer::new(src_str);
+    let tokens: Vec<Token<'_>> = lexer.tokenize();
+
+    for token in tokens {
+        println!("{:?}", token.token);
+    }
+
+    let mut parser = Parser::new(src_str);
+    let parse_result = parser.parse()?;
+
+    for statement in parse_result.statements {
+        println!("{:?}", statement);
+    }
+
+    Ok(())
+}
+
+#[test]
+fn search_test_basic() -> Result<(), Box<dyn std::error::Error>> {
+    let src_str: &Arc<str> = &Arc::from("result_arr = Search books Hint 0 Where length > 3 Max_depth;");
+
+    let mut lexer = Lexer::new(src_str);
+    let tokens: Vec<Token<'_>> = lexer.tokenize();
+
+    for token in tokens {
+        println!("{:?}", token.token);
+    }
+
     let mut parser = Parser::new(src_str);
     let parse_result = parser.parse()?;
 
