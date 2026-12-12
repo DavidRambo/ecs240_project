@@ -183,7 +183,7 @@ pub enum Command<'a> {
     },
     Insert {
         table: String,
-        values: Vec<Rc<Expr>>,
+        rows: Vec<Vec<Rc<Expr>>>,   // each inner Vec is one row's column values
     },
     Index {
         table: String,

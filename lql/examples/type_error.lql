@@ -1,0 +1,2 @@
+Create Photo (id Int Primary Key, tag Text, score Float,);
+Insert Photo Values (("wrong", "cat", 0.9));

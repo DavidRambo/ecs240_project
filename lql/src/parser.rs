@@ -26,7 +26,7 @@
 use std::rc::Rc;
 use std::sync::Arc;
 
-use crate::types::{Column, Expr, Stmt, Type, Literal};
+use crate::types::{Column, Expr, Filter, Stmt, Type, Literal, Value};
 
 use super::ast::{Program, build, BinOp, MathOp, CompOp, UnaryOp, Unary};
 use super::lexer::{Lexer, Token, TokenType};
@@ -101,23 +101,21 @@ impl<'src> Parser<'src> {
 
         if self.has_next(0) {
             println!("PARSE_STATEMENT: {:?}", self.peak_next(0));
-            match self.peak_next(0)? {
-                TokenType::Create => Ok(Rc::new(self.create()?)),
-                TokenType::Insert => Ok(Rc::new(self.insert()?)),
-                TokenType::Identifier(name) => {
-                    // consume terminal identifier
+           match self.peak_next(0)? {
+            TokenType::Create => Ok(Rc::new(self.create()?)),
+            TokenType::Insert => Ok(Rc::new(self.insert()?)),
+            TokenType::Index => Ok(Rc::new(self.index()?)),
+            TokenType::Search => Ok(Rc::new(self.search_stmt()?)),
+            TokenType::Identifier(name) => {
+                self.go_next();
+                let result = Rc::new(self.assign(name)?);
+                if self.peak_next(0)? == TokenType::Semicolon {
                     self.go_next();
-
-                    let result = Rc::new(self.assign(name)?);
-
-                    if self.peak_next(0)? == TokenType::Semicolon {
-                        //consume semicolon
-                        self.go_next();
-                    }
-                    Ok(result)
                 }
-                _ => Err("Invalid Statement"),
+                Ok(result)
             }
+            _ => Err("Invalid Statement"),
+        }
         } else {
             Err("Invalid Program End")
         }
@@ -142,9 +140,6 @@ impl<'src> Parser<'src> {
     }
 
     pub fn parse_expression(&mut self, min_bp: u8) -> ParseResult<(Option<Type>, Rc<Expr>)> {
-        if self.peak_next(0)? == TokenType::Search {
-            return Ok((None, Rc::new(self.search()?)))
-        }
 
         // basic pratt parsing
         let mut lhs = match self.peak_next(0)? {
@@ -486,120 +481,184 @@ impl<'src> Parser<'src> {
         // match
     }
 
-    pub fn value_field_callback(&mut self) -> ParseResult<Expr> {
-        
+    pub fn value_field_callback(&mut self) -> ParseResult<Vec<Rc<Expr>>> {
         if self.peak_next(0)? != TokenType::LParen {
-            return Err("expected '(' to start a value row");
+            return Err("Expected '(' to start a value row");
         }
-        // consume open paren
         self.go_next();
-
-        let mut items: Vec<Rc<Expr>> = vec![];
+        
+        let mut row: Vec<Rc<Expr>> = vec![];
         loop {
             match self.peak_next(0)? {
                 TokenType::RParen => {
-                    // consume close paren of this row
                     self.go_next();
                     break;
                 }
                 TokenType::String(s) => {
                     self.go_next();
-                    items.push(Rc::new(Expr::Literal(Literal::Str(s.to_string()))));
+                    row.push(Rc::new(Expr::Literal(Literal::Str(s.to_string()))));
                 }
                 _ => {
                     let (_ty, expr) = self.parse_expression(0)?;
-                    items.push(expr);
+                    row.push(expr);
                 }
             }
-
-            // separator between items (trailing comma allowed)
             if self.peak_next(0)? == TokenType::Comma {
                 self.go_next();
             }
         }
-
-        // separator between rows
+        
         if matches!(self.peak_next(0), Ok(TokenType::Comma)) {
             self.go_next();
         }
-
-        Ok(Expr::Array {
-            container: items,
-            ty: Rc::new(Type::Str)
-        })
+        
+        Ok(row)
     }
 
     pub fn insert(&mut self) -> ParseResult<Stmt<'src>> {
-        // consume "insert" token
-        self.go_next();
-
-        // Match to terminals for insert table columns
+        self.go_next();  // consume Insert
+        
         match self.peak_next(0)? {
             TokenType::Identifier(name) => {
-                // consume identifier
                 self.go_next();
-
+                
                 match self.peak_next(0)? {
                     TokenType::Values => {
-                        // consume Values keyword token
                         self.go_next();
-
-                        let value_vec = self.parse_fields(Self::value_field_callback)?;
-                        Ok(build::insert(name, value_vec))
+                        let rows = self.parse_col_names(Self::value_field_callback)?;
+                        Ok(build::insert(name, rows))
                     }
                     _ => Err("Expected Values Keyword after Insert Statement"),
                 }
             }
             _ => Err("Expected an identifier for insert"),
         }
-
-        // Parse Values
     }
 
-    pub fn index(&mut self) -> ParseResult<Stmt<'src>> {
-        // consume index token
+pub fn index(&mut self) -> ParseResult<Stmt<'src>> {
+        // consume Index keyword
         self.go_next();
+        
+        let table = match self.peak_next(0)? {
+            TokenType::Identifier(name) => { self.go_next(); name }
+            _ => return Err("Expected table name after Index"),
+        };
+        
+        let column = match self.peak_next(0)? {
+            TokenType::Identifier(name) => { self.go_next(); name }
+            _ => return Err("Expected column name after table"),
+        };
+        
+        if self.peak_next(0)? == TokenType::Semicolon {
+            self.go_next();
+        }
+        
+        Ok(build::index(table, column))
+    }
 
-        match self.peak_next(0)? {
-            TokenType::Identifier(table_str) => {
-                // consume identifier
-                self.go_next();
-
-                match self.peak_next(0)? {
-                    TokenType::Identifier(column_str) => {
-                        //consume identifier for column
-                        self.go_next();
-                        if self.peak_next(0)? == TokenType::Semicolon {
-                            // consume semicolon
-                            self.go_next();
-                        }
-
-                        Ok(build::index(table_str, column_str))
+    pub fn search_stmt(&mut self) -> ParseResult<Stmt<'src>> {
+        // consume Search keyword
+        self.go_next();
+        
+        let table = match self.peak_next(0)? {
+            TokenType::Identifier(name) => { self.go_next(); name }
+            _ => return Err("Expected table name after Search"),
+        };
+        
+        let mut hint: Option<(&'src str, Rc<Value>)> = None;
+        let mut filter: Option<Rc<Filter>> = None;
+        let mut cost_limit: Option<usize> = None;
+        
+        loop {
+            match self.peak_next(0) {
+                Ok(TokenType::Semicolon) => {
+                    self.go_next();
+                    break;
+                }
+                Ok(TokenType::Hint) => {
+                    self.go_next();
+                    if self.peak_next(0)? != TokenType::LParen {
+                        return Err("Expected ( after Hint");
                     }
-                    _ => {
-                        Err("Expected identifier for column")
+                    self.go_next();
+                    let hint_col = match self.peak_next(0)? {
+                        TokenType::Identifier(name) => { self.go_next(); name }
+                        _ => return Err("Expected column name in Hint"),
+                    };
+                    if self.peak_next(0)? == TokenType::Comma {
+                        self.go_next();
+                    }
+                    let hint_val = match self.peak_next(0)? {
+                        TokenType::Integer(n) => { self.go_next(); Rc::new(Value::Literal(Literal::Int(n))) }
+                        TokenType::Float(f) => { self.go_next(); Rc::new(Value::Literal(Literal::Float(f))) }
+                        TokenType::String(s) => { self.go_next(); Rc::new(Value::Literal(Literal::Str(s.to_string()))) }
+                        TokenType::Boolean(b) => { self.go_next(); Rc::new(Value::Literal(Literal::Bool(b))) }
+                        _ => return Err("Expected literal value in Hint"),
+                    };
+                    if self.peak_next(0)? != TokenType::RParen {
+                        return Err("Expected ) after Hint value");
+                    }
+                    self.go_next();
+                    hint = Some((hint_col, hint_val));
+                }
+                Ok(TokenType::Filter) => {
+                    self.go_next();
+                    if self.peak_next(0)? != TokenType::LParen {
+                        return Err("Expected ( after Filter");
+                    }
+                    self.go_next();
+                    
+                    let col_name = match self.peak_next(0)? {
+                        TokenType::Identifier(n) => { self.go_next(); n.to_string() }
+                        _ => return Err("Expected column name in Filter"),
+                    };
+                    
+                    if self.peak_next(0)? == TokenType::Comma {
+                        self.go_next();
+                    }
+                    
+                    let comp_op = match self.peak_next(0)? {
+                        TokenType::EqualEqual => { self.go_next(); CompOp::Eq }
+                        TokenType::NotEqual => { self.go_next(); CompOp::Ne }
+                        TokenType::LAng => { self.go_next(); CompOp::Lt }
+                        TokenType::RAng => { self.go_next(); CompOp::Gt }
+                        TokenType::LessThanEqual => { self.go_next(); CompOp::Le }
+                        TokenType::GreaterThanEqual => { self.go_next(); CompOp::Ge }
+                        _ => return Err("Expected comparison operator in Filter"),
+                    };
+                    
+                    let target = match self.peak_next(0)? {
+                        TokenType::Integer(n) => { self.go_next(); Rc::new(Value::Literal(Literal::Int(n))) }
+                        TokenType::Float(f) => { self.go_next(); Rc::new(Value::Literal(Literal::Float(f))) }
+                        TokenType::String(s) => { self.go_next(); Rc::new(Value::Literal(Literal::Str(s.to_string()))) }
+                        TokenType::Boolean(b) => { self.go_next(); Rc::new(Value::Literal(Literal::Bool(b))) }
+                        _ => return Err("Expected value in Filter"),
+                    };
+                    
+                    if self.peak_next(0)? != TokenType::RParen {
+                        return Err("Expected ) after Filter value");
+                    }
+                    self.go_next();
+                    
+                    filter = Some(Rc::new(Filter { col_name, comp_op, target }));
+                }
+                Ok(TokenType::Limit) => {
+                    self.go_next();
+                    match self.peak_next(0)? {
+                        TokenType::Integer(n) => {
+                            self.go_next();
+                            cost_limit = Some(n as usize);
+                        }
+                        _ => return Err("Expected integer after Limit"),
                     }
                 }
-            }
-            _ => {
-                Err("Expected index to have identifier")
-            }
-        }
-    }
-
-    pub fn search(&mut self) -> ParseResult<Expr> {
-        // consume search keyword token
-        self.go_next();
-        match self.peak_next(0)? {
-            TokenType::Search => {
-                Err("no search syntax")
-            }
-            _ => {
-                Err("no search syntax")
+                Ok(_) => return Err("Unexpected token in Search"),
+                Err(_) => return Err("Unexpected end of Search"),
             }
         }
+        
+        Ok(build::search(table, hint, filter, cost_limit))
     }
-
     pub fn assign(&mut self, name: &'src str) -> ParseResult<Stmt<'src>> {
         println!("ASSIGN: {:?}", self.peak_next(0)?);
         match self.peak_next(0)? {

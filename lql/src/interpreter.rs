@@ -147,14 +147,15 @@ impl<W: Write> Visitor<LQLValue> for Interpreter<W> {
                     }
                     Ok(Rc::new(LQLValue::Ok))
                 }
-                Command::Insert { table, values } => {
-                    // Evaluate the expressions in values down to values.
-                    let values: Vec<Rc<Value>> = values
-                        .iter()
-                        .map(|exp| self.expr_to_val(exp).expect("Invalid expression"))
-                        .collect();
-                    if let Err(msg) = self.db.insert(table, values) {
-                        return Err(miette!(msg));
+                Command::Insert { table, rows } => {
+                    for row in rows {
+                        let values: Vec<Rc<Value>> = row
+                            .iter()
+                            .map(|exp| self.expr_to_val(exp).expect("Invalid expression"))
+                            .collect();
+                        if let Err(msg) = self.db.insert(table, values) {
+                            return Err(miette!(msg));
+                        }
                     }
                     Ok(Rc::new(LQLValue::Ok))
                 }
