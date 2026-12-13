@@ -94,17 +94,17 @@ fn run_script(script: &PathBuf) -> miette::Result<()> {
         .into_diagnostic()
         .wrap_err_with(|| format!("reading {}", script.display()))?;
     let source: Arc<str> = Arc::from(source);
-    
+
     let mut parser = lql::parser::Parser::new(&source);
     let program = parser.parse().map_err(|e| miette!("parse error: {}", e))?;
-    
+
     if let Err(errs) = lql::checker::check(&program) {
         for e in &errs {
             eprintln!("type error: {}", e);
         }
         return Err(miette!("{} type error(s)", errs.len()));
     }
-    
+
     Interpreter::new().recv(source)
 }
 
@@ -113,10 +113,10 @@ fn check_script(script: &PathBuf) -> miette::Result<()> {
         .into_diagnostic()
         .wrap_err_with(|| format!("reading {}", script.display()))?;
     let source: Arc<str> = Arc::from(source);
-    
+
     let mut parser = lql::parser::Parser::new(&source);
     let program = parser.parse().map_err(|e| miette!("parse error: {}", e))?;
-    
+
     match lql::checker::check(&program) {
         Ok(()) => {
             println!("No type errors.");

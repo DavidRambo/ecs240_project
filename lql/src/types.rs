@@ -158,7 +158,7 @@ pub enum Expr {
     Unary {
         op: UnaryOp,
         right: Rc<Expr>,
-    }
+    },
 }
 
 #[derive(Clone, Debug)]
@@ -183,7 +183,7 @@ pub enum Command<'a> {
     },
     Insert {
         table: String,
-        rows: Vec<Vec<Rc<Expr>>>,   // each inner Vec is one row's column values
+        rows: Vec<Vec<Rc<Expr>>>, // each inner Vec is one row's column values
     },
     Index {
         table: String,
