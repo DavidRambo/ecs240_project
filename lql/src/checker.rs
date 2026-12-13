@@ -74,15 +74,20 @@ impl Checker {
             }
 
             Command::Insert { table, rows } => {
-                let cols = self.tables.get(table)
+                let cols = self
+                    .tables
+                    .get(table)
                     .ok_or_else(|| format!("Insert: table {} not declared", table))?
                     .clone();
-                
+
                 for (row_idx, row) in rows.iter().enumerate() {
                     if row.len() != cols.len() {
                         return Err(format!(
                             "Insert {} row {}: expected {} values but got {}",
-                            table, row_idx + 1, cols.len(), row.len()
+                            table,
+                            row_idx + 1,
+                            cols.len(),
+                            row.len()
                         ));
                     }
                     for (col, val) in cols.iter().zip(row.iter()) {
@@ -90,7 +95,11 @@ impl Checker {
                         if actual != col.ty {
                             return Err(format!(
                                 "Insert {} row {}: column {} expects {} but got {}",
-                                table, row_idx + 1, col.name, col.ty, actual
+                                table,
+                                row_idx + 1,
+                                col.name,
+                                col.ty,
+                                actual
                             ));
                         }
                     }
@@ -318,7 +327,10 @@ mod tests {
     fn insert_ok() {
         let p = prog(vec![
             build::create("Photo", photo_cols()),
-            build::insert("Photo", vec![vec![expr_int(1), expr_str("cat"), expr_float(0.9)]]),
+            build::insert(
+                "Photo",
+                vec![vec![expr_int(1), expr_str("cat"), expr_float(0.9)]],
+            ),
         ]);
         assert!(check(&p).is_ok());
     }
